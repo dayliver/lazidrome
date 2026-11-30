@@ -233,7 +233,9 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
           if (!resolved.length) break
           await player.playNewQueue(resolved, Math.min(Math.max(0, startIndex), resolved.length - 1), {
             isShuffle: payload.isShuffle,
+            startPositionSec: payload.startPositionSec,
           })
+          if (['off', 'all', 'one'].includes(payload.repeatMode)) player.repeatMode = payload.repeatMode
           break
         }
         default:
@@ -289,6 +291,11 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
         if (!nextMaster) {
           remoteState.value = emptyRemoteState()
           stateUpdatedAt.value = 0
+        }
+        // 다른 기기로 명시적으로 이관됨 — 화면이 꺼져 있어도 마스터를 되찾지 말고 멈춘다
+        if (msg.reason === 'transfer' && nextMaster && nextMaster !== deviceId.value) {
+          if (player.isPlaying) player.pause()
+          break
         }
         if (nextMaster && nextMaster !== deviceId.value && player.isPlaying && !applyingRemoteCommand) {
           // 화면 꺼짐으로 WS가 잠깐 끊기면 다른 기기가 마스터로 보일 수 있다.
@@ -600,6 +607,16 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
     pushStateNow()
   }
 
+  /** 지금 재생 중인 대기열·위치를 다른 기기(예: lazidrome-cli)로 넘긴다 */
+  function transferTo(targetDeviceId) {
+    if (!connected.value || !targetDeviceId) return false
+    if (!masterDeviceId.value || masterDeviceId.value === targetDeviceId) return false
+    // 서버는 마지막 state로 이관하므로, 내가 마스터면 지금 위치를 먼저 밀어 넣는다
+    if (isMaster.value) pushStateNow()
+    send({ type: 'transfer', targetDeviceId })
+    return true
+  }
+
   async function transferPlaybackHere() {
     if (!isRemoteMode.value) return false
     const ids = remoteState.value.trackIds
@@ -700,6 +717,7 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
     remoteToggleShuffle,
     remoteToggleRepeat,
     transferPlaybackHere,
+    transferTo,
     playTracks,
     shouldControlRemote,
   }

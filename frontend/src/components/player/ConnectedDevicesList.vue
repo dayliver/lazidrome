@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Speaker, WifiOff, Loader2, AlertTriangle, Square } from 'lucide-vue-next'
+import { Speaker, WifiOff, Loader2, AlertTriangle, Square, Cast } from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import { usePlaybackSyncStore } from '@/stores/playbackSync.js'
 import { deviceIconForName, sortConnectedDevices } from '@/lib/deviceDisplay.js'
@@ -30,6 +30,16 @@ const freshnessLabel = computed(() => {
   if (secs < 3) return t('player.devices.lastUpdateJustNow')
   return t('player.devices.lastUpdate', { secs })
 })
+
+function canSendTo(device) {
+  return sync.connected && !!sync.masterDeviceId && !device.isMaster && device.deviceId !== sync.deviceId
+}
+
+function onSendTo(device) {
+  if (sync.transferTo(device.deviceId)) {
+    notify.success(t('player.devices.sendToDone', { device: device.deviceName }))
+  }
+}
 
 // 재생 중인 기기가 있을 때만 의미가 있다
 const canStopAll = computed(() => sync.connected && !!sync.masterDeviceId)
@@ -110,6 +120,17 @@ function onStopAll() {
             </span>
           </span>
         </div>
+        <Button
+          v-if="canSendTo(device)"
+          variant="outline"
+          size="sm"
+          class="h-7 shrink-0 text-[11px] font-bold"
+          :title="t('player.devices.sendToHint', { device: device.deviceName })"
+          @click="onSendTo(device)"
+        >
+          <Cast class="w-3 h-3 mr-1.5" aria-hidden="true" />
+          {{ t('player.devices.sendTo') }}
+        </Button>
       </li>
     </ul>
 

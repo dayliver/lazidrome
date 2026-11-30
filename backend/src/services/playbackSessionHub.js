@@ -206,7 +206,7 @@ function broadcast(payload, exceptDeviceId = null) {
   }
 }
 
-function setMaster(deviceId, deviceName) {
+function setMaster(deviceId, deviceName, extra = {}) {
   const prev = session.masterDeviceId
   session.masterDeviceId = deviceId
   session.masterDeviceName = deviceName || clients.get(deviceId)?.deviceName || null
@@ -215,8 +215,53 @@ function setMaster(deviceId, deviceName) {
       type: 'master_changed',
       masterDeviceId: session.masterDeviceId,
       masterDeviceName: session.masterDeviceName,
+      ...extra,
     })
   }
+}
+
+/**
+ * 재생 이관: 지금 마스터의 대기열·위치를 대상 기기로 넘긴다.
+ * 옛 마스터에는 명시적 pause를 먼저 보내고, master_changed에 reason:'transfer'를 실어
+ * "화면 꺼진 채 재생 중이면 마스터를 되찾는" 클라이언트 로직이 이관을 되돌리지 않게 한다.
+ * @returns {string | null} 실패 사유 (성공 시 null)
+ */
+function transferPlayback(fromDeviceId, targetDeviceId) {
+  const target = clients.get(targetDeviceId)
+  if (!target) return 'target_offline'
+  if (session.masterDeviceId === targetDeviceId) return null
+  const state = session.state
+  if (!state?.trackIds?.length) return 'nothing_to_transfer'
+
+  const oldMasterId = session.masterDeviceId
+  const oldMaster = oldMasterId ? clients.get(oldMasterId) : null
+  if (oldMaster) {
+    send(oldMaster.socket, {
+      type: 'command',
+      command: 'pause',
+      payload: {},
+      fromDeviceId,
+      fromDeviceName: clients.get(fromDeviceId)?.deviceName ?? null,
+      transfer: true,
+    })
+  }
+
+  setMaster(targetDeviceId, target.deviceName, { reason: 'transfer' })
+  send(target.socket, {
+    type: 'command',
+    command: 'playQueue',
+    payload: {
+      trackIds: state.trackIds,
+      startIndex: Math.max(0, state.currentIndex),
+      startPositionSec: state.currentTime,
+      isShuffle: state.isShuffle,
+      repeatMode: state.repeatMode,
+    },
+    fromDeviceId,
+    fromDeviceName: clients.get(fromDeviceId)?.deviceName ?? null,
+    transfer: true,
+  })
+  return null
 }
 
 function clearMasterIf(deviceId) {
@@ -283,6 +328,16 @@ export function unregisterPlaybackClient(deviceId) {
   broadcast({ type: 'devices', devices: listDevices() })
   broadcast(buildSessionMessage())
   stopHeartbeatIfIdle()
+}
+
+export function __resetPlaybackHubForTest() {
+  clients.clear()
+  session.masterDeviceId = null
+  session.masterDeviceName = null
+  session.state = null
+  session.updatedAt = 0
+  if (heartbeatTimer) clearInterval(heartbeatTimer)
+  heartbeatTimer = null
 }
 
 export function handlePlaybackMessage(deviceId, raw) {
@@ -383,6 +438,13 @@ export function handlePlaybackMessage(deviceId, raw) {
       session.state = null
       session.updatedAt = 0
       broadcast({ type: 'master_changed', masterDeviceId: null, masterDeviceName: null })
+      break
+    }
+
+    case 'transfer': {
+      const targetId = String(msg.targetDeviceId || '').slice(0, 80) || deviceId
+      const error = transferPlayback(deviceId, targetId)
+      if (error) send(client.socket, { type: 'error', message: error })
       break
     }
 

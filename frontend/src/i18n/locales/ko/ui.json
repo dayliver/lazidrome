@@ -226,7 +226,10 @@
       "staleHint": "이 기기의 응답이 끊겼습니다. 실제로는 계속 재생 중일 수 있습니다.",
       "stopAll": "모든 기기 정지",
       "stopAllConfirm": "연결된 모든 기기의 재생을 멈출까요?",
-      "stopAllDone": "모든 기기에 정지를 보냈습니다."
+      "stopAllDone": "모든 기기에 정지를 보냈습니다.",
+      "sendTo": "여기로 보내기",
+      "sendToHint": "지금 재생 중인 곡을 {device}에서 이어서 재생합니다",
+      "sendToDone": "{device}(으)로 재생을 넘겼습니다"
     }
   },
   "metadata": {

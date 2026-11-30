@@ -226,7 +226,10 @@
       "staleHint": "This device stopped responding. It may still be playing.",
       "stopAll": "Stop all devices",
       "stopAllConfirm": "Stop playback on every connected device?",
-      "stopAllDone": "Stop sent to all devices."
+      "stopAllDone": "Stop sent to all devices.",
+      "sendTo": "Send here",
+      "sendToHint": "Continue the current playback on {device}",
+      "sendToDone": "Playback sent to {device}"
     }
   },
   "metadata": {
