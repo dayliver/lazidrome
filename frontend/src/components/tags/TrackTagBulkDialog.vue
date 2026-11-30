@@ -5,7 +5,7 @@ import { useLibraryStore } from '@/stores/library'
 import { useTrackTags } from '@/composables/useTrackTags'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Search, X, Tags, Check, Minus } from 'lucide-vue-next'
+import { Search, X, Tags, Check, Minus, Plus } from 'lucide-vue-next'
 import { toast } from 'vue-sonner'
 
 const props = defineProps({
@@ -149,7 +149,7 @@ const handleClose = () => {
 }
 
 const handleApply = async () => {
-  if (!hasChanges.value) return
+  if (isSubmitting.value || !hasChanges.value) return
   const trackIds = props.tracks.map((track) => track.id)
   if (trackIds.length === 0) {
     toast.warning(t('tagBulk.noTracks'))
@@ -254,14 +254,27 @@ const handleApply = async () => {
         </div>
       </div>
 
-      <div class="p-4 border-t bg-muted/5 shrink-0">
+      <div class="flex gap-2 p-4 border-t bg-muted/5 shrink-0">
         <Input
           v-model="newTag"
           :placeholder="t('tagBulk.newPlaceholder')"
+          maxlength="200"
           class="font-medium bg-background focus-visible:ring-primary"
           :disabled="isSubmitting"
           @keydown.enter.prevent="submitNewTag"
         />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          class="shrink-0"
+          :disabled="isSubmitting || !newTag.trim()"
+          :aria-label="t('tagBulk.addNew')"
+          :title="t('tagBulk.addNew')"
+          @click="submitNewTag"
+        >
+          <Plus class="size-4" />
+        </Button>
       </div>
 
       <footer class="p-3 border-t bg-muted/10 shrink-0 flex items-center justify-between gap-3">

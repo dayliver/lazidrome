@@ -78,9 +78,9 @@ export function resolvePlaylistImage(id) {
 
 /** 태그 커버: storage/images/tags/{name}.jpg (이름에 /, \\, .. 불가) */
 export function resolveTagImage(tagName) {
-  const decoded = decodeURIComponent(String(tagName || '').trim());
-  if (!decoded || decoded.includes('..') || /[/\\]/.test(decoded)) return null;
-  const fileName = `${decoded}.jpg`;
+  const name = String(tagName || '').trim();
+  if (!name || name.includes('..') || /[/\\]/.test(name)) return null;
+  const fileName = `${name}.jpg`;
   const absBase = path.resolve(IMAGES_PATH, 'tags');
   const absFile = path.resolve(IMAGES_PATH, 'tags', fileName);
   if (!absFile.startsWith(absBase)) return null;

@@ -1,3 +1,5 @@
+import { TRACK_LISTEN_SECONDS_SQL } from './trackListSql.js';
+
 export const TRACK_SORT_KEYS = new Set([
   'title',
   'artist',
@@ -6,6 +8,7 @@ export const TRACK_SORT_KEYS = new Set([
   'duration',
   'rating',
   'play_count',
+  'total_listen_sec',
   'last_played',
   'scanned_at',
   'track_number',
@@ -19,6 +22,7 @@ const SORT_SQL = {
   duration: 'f.duration',
   rating: 't.rating',
   play_count: 't.play_count',
+  total_listen_sec: TRACK_LISTEN_SECONDS_SQL,
   last_played: 't.last_played',
   scanned_at: 'f.scanned_at',
   track_number: 'MIN(at.disc_number), MIN(at.track_number)',

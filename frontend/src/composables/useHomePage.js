@@ -110,11 +110,13 @@ export function useHomePage() {
     if (v.type === 'artist') return auth.coverSrc('artist', v.id)
     if (v.type === 'playlist') return auth.coverSrc('playlist', v.id)
     if (v.type === 'track') return auth.coverSrc('track', v.id)
+    if (v.type === 'tag' && v.hasImage) return auth.coverSrc('tag', v.id)
     return ''
   }
 
   function visitImageType(v) {
     if (v.type === 'artist') return 'artist'
+    if (v.type === 'tag') return 'tag'
     if (v.type === 'album' || v.type === 'playlist') return 'album'
     if (v.type === 'track') return 'track'
     return 'track'

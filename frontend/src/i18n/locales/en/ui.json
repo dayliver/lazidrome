@@ -51,6 +51,7 @@
   "safeImage": {
     "artist": "Artist image",
     "album": "Album cover",
+    "tag": "Tag cover",
     "track": "Track album art"
   },
   "library": {
@@ -117,6 +118,7 @@
     "year": "Year",
     "rating": "Rating",
     "playCount": "Plays",
+    "totalListenTime": "Total play time",
     "scannedAt": "Added",
     "selectAll": "Select all",
     "selected": "{count} selected",
@@ -474,7 +476,8 @@
   "tagBulk": {
     "title": "Tag selected tracks",
     "searchPlaceholder": "Search tags…",
-    "newPlaceholder": "New tag, press Enter",
+    "newPlaceholder": "New tag name",
+    "addNew": "Add new tag",
     "empty": "No tags yet.",
     "noMatch": "No matching tags.",
     "createHint": "Type below to create a new one.",

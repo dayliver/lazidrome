@@ -8,6 +8,7 @@ import SafeImage from '@/components/shared/SafeImage.vue'
 import FavoriteButton from '@/components/shared/FavoriteButton.vue'
 import StarRating from '@/components/shared/StarRating.vue'
 import { splitTrailingParentheticals } from '@/lib/titleParts'
+import { formatCompactListenTime } from '@/lib/listenTime'
 
 const props = defineProps({
   localTracks: { type: Array, required: true },
@@ -183,7 +184,10 @@ function onRowClick(index, event) {
                 </PopoverContent>
               </Popover>
             </div>
-            <span class="text-primary/70 font-bold">{{ t('common.plays', { count: item.play_count || 0 }) }}</span>
+            <span class="text-primary/70 font-bold" :title="t('trackTable.totalListenTime')">
+              <span class="sr-only">{{ t('trackTable.totalListenTime') }} </span>
+              {{ formatCompactListenTime(item.total_listen_sec) }}
+            </span>
             <span>{{ formatTrackTime(item.duration) }}</span>
           </div>
         </div>

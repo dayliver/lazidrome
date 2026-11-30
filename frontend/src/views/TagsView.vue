@@ -143,7 +143,15 @@ const handleCreate = () => {
             @click="goToTag(tag.name)"
           >
             <div class="flex items-center gap-2 min-w-0">
-              <Hash class="w-4 h-4 text-muted-foreground/50 group-hover:text-primary transition-colors shrink-0" />
+              <SafeImage
+                v-if="tag.hasImage"
+                sign-type="tag"
+                :sign-id="tag.name"
+                type="tag"
+                :alt="tag.name"
+                class="size-7 shrink-0 rounded-md"
+              />
+              <Hash v-else class="w-4 h-4 text-muted-foreground/50 group-hover:text-primary transition-colors shrink-0" />
               <span class="font-bold text-sm truncate group-hover:text-foreground transition-colors">{{ tag.name }}</span>
             </div>
             <span class="text-[10px] font-mono font-black text-muted-foreground bg-muted px-2 py-1 rounded-md group-hover:bg-primary/10 group-hover:text-primary transition-colors">

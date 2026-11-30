@@ -72,7 +72,7 @@ export async function postTrackPlayHandler(request, reply) {
       });
     }
 
-    return { success: true, data: { id, play_count: result.play_count } };
+    return { success: true, data: { id, play_count: result.play_count, total_listen_sec: result.total_listen_sec } };
   } catch (err) {
     request.log.error(err);
     return reply.code(500).send({ error: '재생 기록 저장 중 오류가 발생했습니다.' });

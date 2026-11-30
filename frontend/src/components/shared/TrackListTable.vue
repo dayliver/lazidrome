@@ -159,16 +159,16 @@ const isMd = breakpoints.greaterOrEqual('md')
     />
 
     <Transition name="slide-up">
-      <div v-if="selectedTrackIds.length > 0" class="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex items-center bg-foreground text-background px-6 py-3 rounded-full shadow-2xl gap-5 font-sans">
+      <div v-if="selectedTrackIds.length > 0" class="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex w-max max-w-[calc(100%-2rem)] flex-wrap items-center justify-center bg-foreground text-background px-3 py-2 sm:px-6 sm:py-3 rounded-2xl sm:rounded-full shadow-2xl gap-x-3 gap-y-1 sm:gap-x-5 font-sans">
         <div class="flex items-center gap-2">
           <span class="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground font-black text-xs">{{ selectedTrackIds.length }}</span>
           <span class="font-bold text-sm whitespace-nowrap">{{ t('trackTable.tracksSelected') }}</span>
         </div>
-        <div class="w-px h-5 bg-background/20"></div>
-        <button @click="openPlaylistModal()" class="text-sm font-bold flex items-center gap-2 hover:text-primary transition-colors whitespace-nowrap"><ListMusic class="w-4 h-4" /> {{ t('trackTable.addToPlaylistBulk') }}</button>
-        <button @click="openTagModal()" class="text-sm font-bold flex items-center gap-2 hover:text-primary transition-colors whitespace-nowrap"><Tags class="w-4 h-4" /> {{ t('trackTable.addTagsBulk') }}</button>
+        <div class="hidden sm:block w-px h-5 bg-background/20"></div>
+        <button @click="openPlaylistModal()" class="text-sm font-bold flex min-h-9 items-center gap-2 hover:text-primary transition-colors whitespace-nowrap"><ListMusic class="w-4 h-4" /> {{ t('trackTable.addToPlaylistBulk') }}</button>
+        <button @click="openTagModal()" class="text-sm font-bold flex min-h-9 items-center gap-2 hover:text-primary transition-colors whitespace-nowrap"><Tags class="w-4 h-4" /> {{ t('trackTable.addTagsBulk') }}</button>
         <template v-if="playlistId">
-          <div class="w-px h-5 bg-background/20"></div>
+          <div class="hidden sm:block w-px h-5 bg-background/20"></div>
           <button @click="removeSelectedFromPlaylist" class="text-sm font-bold flex items-center gap-2 text-destructive hover:text-destructive/90 transition-ui whitespace-nowrap"><Trash2 class="w-4 h-4" /> {{ t('trackTable.removeFromPlaylist') }}</button>
         </template>
         <button @click="selectedTrackIds = []" class="ml-2 text-muted-foreground hover:text-background p-1 focus:outline-none transition-colors" :title="t('trackTable.clearSelection')"><X class="w-5 h-5" /></button>

@@ -231,7 +231,9 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
           const byId = new Map(tracks.map((t) => [String(t.id), t]))
           const resolved = trackIds.map((id) => byId.get(id)).filter(Boolean)
           if (!resolved.length) break
-          await player.playNewQueue(resolved, Math.min(Math.max(0, startIndex), resolved.length - 1))
+          await player.playNewQueue(resolved, Math.min(Math.max(0, startIndex), resolved.length - 1), {
+            isShuffle: payload.isShuffle,
+          })
           break
         }
         default:
@@ -493,6 +495,7 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
         s.currentIndex = Math.min(Math.max(0, startIndex), s.trackIds.length - 1)
         s.currentTime = 0
         s.isPlaying = true
+        if (typeof payload.isShuffle === 'boolean') s.isShuffle = payload.isShuffle
         s.track = trackSummaryAt(s, [], s.currentIndex)
         break
       }
@@ -514,11 +517,11 @@ export const usePlaybackSyncStore = defineStore('playbackSync', () => {
     if (shouldControlRemote()) {
       const trackIds = tracks.map((t) => (t?.id != null ? String(t.id) : '')).filter(Boolean)
       if (!trackIds.length) return
-      sendCommand('playQueue', { trackIds, startIndex: idx })
+      sendCommand('playQueue', { trackIds, startIndex: idx, isShuffle: false })
       return
     }
 
-    await player.playNewQueue(tracks, idx)
+    await player.playNewQueue(tracks, idx, { isShuffle: false })
     if (connected.value && player.currentTrack?.id) {
       claimMaster()
       pushStateNow()

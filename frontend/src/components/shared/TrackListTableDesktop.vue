@@ -11,6 +11,7 @@ import TrackPlayingMarker from '@/components/shared/TrackPlayingMarker.vue'
 import FavoriteButton from '@/components/shared/FavoriteButton.vue'
 import StarRating from '@/components/shared/StarRating.vue'
 import { splitTrailingParentheticals } from '@/lib/titleParts'
+import { formatCompactListenTime } from '@/lib/listenTime'
 
 const props = defineProps({
   localTracks: { type: Array, required: true },
@@ -78,7 +79,7 @@ const draggableTracks = computed({
           <TableHead class="w-24 text-center">{{ t('trackTable.duration') }}</TableHead>
           <TableHead class="w-24 text-center">{{ t('trackTable.year') }}</TableHead>
           <TableHead class="w-32 text-center">{{ t('trackTable.rating') }}</TableHead>
-          <TableHead class="w-24 text-center">{{ t('trackTable.playCount') }}</TableHead>
+          <TableHead class="w-24 text-center">{{ t('trackTable.totalListenTime') }}</TableHead>
           <TableHead class="w-16"></TableHead>
         </TableRow>
       </TableHeader>
@@ -174,7 +175,7 @@ const draggableTracks = computed({
             </Popover>
           </TableCell>
 
-          <TableCell class="text-center font-bold text-primary tabular-nums">{{ item.play_count || 0 }}</TableCell>
+          <TableCell class="text-center font-bold text-primary tabular-nums">{{ formatCompactListenTime(item.total_listen_sec) }}</TableCell>
 
           <TableCell class="text-right">
             <Button

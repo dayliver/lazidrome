@@ -1781,6 +1781,7 @@ export const usePlayerStore = defineStore('player', () => {
   const playNewQueue = async (newQueue, startIndex = 0, opts = {}) => {
     flushPlaySessionToServer()
     resetPlaybackBuffers()
+    if (typeof opts.isShuffle === 'boolean') isShuffle.value = opts.isShuffle
     queue.value = [...newQueue]
     currentIndex.value = startIndex
     await startPlayback()
@@ -1847,13 +1848,7 @@ export const usePlayerStore = defineStore('player', () => {
     await startPlayback()
   }
 
-  const playList = async (tracks, startIndex) => {
-    flushPlaySessionToServer()
-    resetPlaybackBuffers()
-    queue.value = [...tracks]
-    currentIndex.value = startIndex
-    await startPlayback()
-  }
+  const playList = (tracks, startIndex) => playNewQueue(tracks, startIndex, { isShuffle: false })
 
   const saveQueueSnapshot = () => {
     if (!queuePersistenceMayWrite) return
@@ -1965,7 +1960,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   watch([isShuffle, repeatMode], () => {
     if (inQueueTimeline()) destroyQueueTimeline()
-  })
+  }, { flush: 'sync' })
 
   watch(
     () => currentTrack.value?.id,

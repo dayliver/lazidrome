@@ -1,7 +1,7 @@
 <script setup>
 import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { User, Disc, Music } from 'lucide-vue-next'
+import { User, Disc, Music, Hash } from 'lucide-vue-next'
 import { useAuthStore } from '@/stores/auth'
 
 const { t } = useI18n()
@@ -28,6 +28,7 @@ const defaultAlt = computed(() => {
   if (props.alt) return props.alt
   if (props.type === 'artist') return t('safeImage.artist')
   if (props.type === 'album') return t('safeImage.album')
+  if (props.type === 'tag') return t('safeImage.tag')
   return t('safeImage.track')
 })
 
@@ -39,7 +40,7 @@ const resolvedSrc = computed(() => {
   return props.src || ''
 })
 
-watch(() => [props.src, props.signType, props.signId], () => {
+watch(resolvedSrc, () => {
   hasError.value = false
 })
 
@@ -82,6 +83,7 @@ onUnmounted(() => {
 
     <User v-if="type === 'artist'" class="w-1/2 h-1/2 text-muted-foreground/40" />
     <Disc v-else-if="type === 'album'" class="w-1/2 h-1/2 text-muted-foreground/40" />
+    <Hash v-else-if="type === 'tag'" class="w-1/2 h-1/2 text-muted-foreground/40" />
     <Music v-else class="w-1/2 h-1/2 text-muted-foreground/40" />
   </div>
 </template>

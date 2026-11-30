@@ -22,6 +22,7 @@ import DetailLayout from '@/components/layout/DetailLayout.vue'
 import AlbumGrid from '@/components/shared/AlbumGrid.vue'
 import ArtistListTable from '@/components/shared/ArtistListTable.vue'
 import SectionHeader from '@/components/shared/SectionHeader.vue'
+import TagLinks from '@/components/shared/TagLinks.vue'
 import {
   Table,
   TableBody,
@@ -212,16 +213,7 @@ const onAudioReplaced = async () => {
       </Button>
     </div>
 
-    <div v-if="track.tags && track.tags.length > 0" class="flex flex-wrap gap-2 px-2 mb-6">
-      <span
-        v-for="tag in track.tags"
-        :key="tag"
-        class="px-3 py-1.5 bg-muted text-muted-foreground text-[10px] font-black rounded-md uppercase tracking-wider border hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
-        @click="router.push({ name: 'tag-detail', params: { name: tag } })"
-      >
-        #{{ tag }}
-      </span>
-    </div>
+    <TagLinks v-if="track.tags?.length" :tags="track.tags" />
 
     <div v-if="track.genre" class="px-2 mb-6 text-sm text-muted-foreground">
       <span class="font-bold uppercase text-[10px] tracking-wider mr-2">{{ t('pages.details.trackGenre') }}</span>

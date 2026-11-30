@@ -1,5 +1,12 @@
 import { i18n } from '@/i18n'
 
+export function formatCompactListenTime(seconds) {
+  const sec = Math.max(0, Math.floor(Number(seconds) || 0))
+  if (sec >= 3600) return `${Math.round(sec / 360) / 10}h`
+  if (sec >= 60) return `${Math.floor(sec / 60)}m`
+  return `${sec}s`
+}
+
 /** 초 → 차트용 "N시간 N분 N초" / "N분 N초" / "N초" */
 export function formatChartListenTime(seconds) {
   const t = i18n.global.t

@@ -548,7 +548,8 @@ export const useLibraryStore = defineStore('library', () => {
       }
       if (!body) return null
       if (body?.success && body.data?.play_count != null && !body.skipped) {
-        updateLocalTrack({ id: trackId, play_count: body.data.play_count })
+        const { play_count, total_listen_sec } = body.data
+        updateLocalTrack({ id: trackId, play_count, total_listen_sec })
         return body.data.play_count
       }
       return null

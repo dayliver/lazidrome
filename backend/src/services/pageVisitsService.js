@@ -9,6 +9,7 @@ import {
   entityExists,
 } from '../repositories/pageVisitsRepository.js';
 import { schedulePageVisitsPruneDebounced } from './pageVisitsPrune.js';
+import { resolveTagImage } from './imageService.js';
 
 const MAX_IMPORT_EVENTS = 800;
 
@@ -62,6 +63,7 @@ export function getFrequentVisits(limit) {
       name: row.name != null && String(row.name).trim() ? String(row.name).trim() : '',
       count: row.count,
       at: Date.parse(String(row.at).replace(' ', 'T') + 'Z') || 0,
+      ...(row.type === 'tag' && { hasImage: Boolean(resolveTagImage(row.id)) }),
     }))
     .filter((row) => row.type === 'tag' || (row.name && String(row.name).trim()));
 }

@@ -7,6 +7,7 @@ import {
 import {
   TRACK_LIST_SELECT,
   TRACK_LIST_SELECT_ALBUM,
+  TRACK_LISTEN_SECONDS_SQL,
   ARTISTS_JSON_SUBQUERY,
   ARTISTS_JSON_NAMES_SUBQUERY,
 } from '../lib/trackListSql.js';
@@ -189,7 +190,7 @@ const PLAY_COUNT_THRESHOLD = 0.5;
  * @param {string} trackId
  * @param {number} positionPeakSec
  * @param {string | null} [deviceId]
- * @returns {{ notFound: true } | { skipped: true, play_count: number } | { recorded: true, play_count: number, playHistoryId: number | null }}
+ * @returns {{ notFound: true } | { skipped: true, play_count: number } | { recorded: true, play_count: number, total_listen_sec: number, playHistoryId: number | null }}
  */
 export function recordTrackPlayWithHistory(trackId, positionPeakSec, deviceId = null) {
   const row = db
@@ -247,8 +248,11 @@ export function recordTrackPlayWithHistory(trackId, positionPeakSec, deviceId = 
   const insertedId = tx();
   const playHistoryId = insertedId != null ? Number(insertedId) : null;
 
-  const after = db.prepare('SELECT play_count FROM track_metadata WHERE id = ?').get(trackId);
-  return { recorded: true, play_count: after?.play_count ?? playCount + 1, playHistoryId };
+  const after = db.prepare(`
+    SELECT t.play_count, ${TRACK_LISTEN_SECONDS_SQL} AS total_listen_sec
+    FROM track_metadata t WHERE t.id = ?
+  `).get(trackId);
+  return { recorded: true, ...after, playHistoryId };
 }
 
 /**

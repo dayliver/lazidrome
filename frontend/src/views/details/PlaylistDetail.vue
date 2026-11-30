@@ -127,14 +127,14 @@ const subtitleText = computed(() => {
 
 const playSequential = () => {
   if (displayTracks.value.length > 0) {
-    player.playNewQueue(displayTracks.value, 0)
+    void player.playNewQueue(displayTracks.value, 0, { isShuffle: false })
   }
 }
 
 const playShuffle = () => {
   if (displayTracks.value.length > 0) {
-    player.isShuffle = true
-    player.playNewQueue(displayTracks.value, Math.floor(Math.random() * displayTracks.value.length))
+    const index = Math.floor(Math.random() * displayTracks.value.length)
+    void player.playNewQueue(displayTracks.value, index, { isShuffle: true })
   }
 }
 

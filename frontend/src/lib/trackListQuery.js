@@ -10,7 +10,7 @@ export const TRACKS_PAGE_SORT_COLUMNS = [
   { key: 'artist', labelKey: 'trackTable.artist' },
   { key: 'album', labelKey: 'trackTable.album' },
   { key: 'rating', labelKey: 'trackTable.rating' },
-  { key: 'play_count', labelKey: 'trackTable.playCount' },
+  { key: 'total_listen_sec', labelKey: 'trackTable.totalListenTime' },
   { key: 'scanned_at', labelKey: 'trackTable.scannedAt' },
 ]
 
@@ -26,7 +26,10 @@ export function parseSortsParam(raw) {
     .map((part) => {
       const [key, order] = part.split(':').map((s) => s.trim())
       if (!key) return null
-      return { key, order: order === 'desc' ? 'desc' : 'asc' }
+      return {
+        key: key === 'play_count' ? 'total_listen_sec' : key,
+        order: order === 'desc' ? 'desc' : 'asc',
+      }
     })
     .filter(Boolean)
 }
@@ -39,7 +42,7 @@ export const TRACK_SORT_OPTIONS = [
   { value: 'year', labelKey: 'trackList.sort.year' },
   { value: 'duration', labelKey: 'trackList.sort.duration' },
   { value: 'rating', labelKey: 'trackList.sort.rating' },
-  { value: 'play_count', labelKey: 'trackList.sort.playCount' },
+  { value: 'total_listen_sec', labelKey: 'trackTable.totalListenTime' },
   { value: 'last_played', labelKey: 'trackList.sort.lastPlayed' },
 ]
 
@@ -65,7 +68,7 @@ export const TRACK_SORT_PRESETS = {
   },
   artist: {
     defaultQuery: {
-      sort: 'play_count',
+      sort: 'total_listen_sec',
       order: 'desc',
       q: '',
       starred: false,
@@ -200,8 +203,8 @@ function compareTracksBySort(a, b, sortKey) {
       return compareSortValues(Number(a.duration) || 0, Number(b.duration) || 0)
     case 'rating':
       return compareSortValues(Number(a.rating) || 0, Number(b.rating) || 0)
-    case 'play_count':
-      return compareSortValues(Number(a.play_count) || 0, Number(b.play_count) || 0)
+    case 'total_listen_sec':
+      return compareSortValues(Number(a.total_listen_sec) || 0, Number(b.total_listen_sec) || 0)
     case 'last_played':
       return compareSortValues(a.last_played, b.last_played)
     case 'scanned_at':

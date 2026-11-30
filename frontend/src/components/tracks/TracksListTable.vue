@@ -26,6 +26,7 @@ import { useTrackListTable } from '@/composables/useTrackListTable'
 import { useTrackContextMenu } from '@/composables/useTrackContextMenu'
 import { usePlayerStore } from '@/stores/player'
 import { formatLocaleDateTime } from '@/lib/localeFormat'
+import { formatCompactListenTime } from '@/lib/listenTime'
 import { formatTrackTime } from '@/lib/audio'
 import { TRACKS_PAGE_SORT_COLUMNS } from '@/lib/trackListQuery'
 import { splitTrailingParentheticals } from '@/lib/titleParts'
@@ -126,6 +127,7 @@ function formatScannedAt(value) {
                 <input
                   type="checkbox"
                   :checked="isAllSelected"
+                  :aria-label="t('trackTable.selectAll')"
                   :indeterminate="isSomeSelected"
                   class="w-4 h-4 rounded border-muted-foreground/30 accent-primary cursor-pointer"
                   @change="toggleSelectAll"
@@ -140,7 +142,7 @@ function formatScannedAt(value) {
               :key="col.key"
               :class="{
                 'max-w-0 text-left': col.key === 'title' || col.key === 'artist' || col.key === 'album',
-                'text-center w-24 shrink-0': col.key === 'play_count',
+                'text-center w-24 shrink-0': col.key === 'total_listen_sec',
                 'text-center w-28 shrink-0': col.key === 'rating',
                 'text-center w-36 shrink-0': col.key === 'scanned_at',
               }"
@@ -192,6 +194,7 @@ function formatScannedAt(value) {
                 <input
                   type="checkbox"
                   :checked="selectedTrackIds.includes(item.id)"
+                  :aria-label="item.title"
                   class="w-4 h-4 rounded border-muted-foreground/30 accent-primary cursor-pointer"
                   @change="toggleSelect(item.id)"
                 />
@@ -276,7 +279,7 @@ function formatScannedAt(value) {
               <FavoriteButton :starred="!!item.starred" size="sm" class="ml-1 align-middle" @click.stop @toggle="toggleStar(item)" />
             </TableCell>
 
-            <TableCell class="text-center font-bold text-primary tabular-nums text-sm shrink-0 whitespace-nowrap">{{ item.play_count || 0 }}</TableCell>
+            <TableCell class="text-center font-bold text-primary tabular-nums text-sm shrink-0 whitespace-nowrap">{{ formatCompactListenTime(item.total_listen_sec) }}</TableCell>
 
             <TableCell class="text-center text-xs text-muted-foreground tabular-nums shrink-0 max-w-0">
               <span class="block truncate" :title="formatScannedAt(item.scanned_at)">
@@ -352,17 +355,17 @@ function formatScannedAt(value) {
     <Transition name="slide-up">
       <div
         v-if="selectedTrackIds.length > 0"
-        class="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex items-center bg-foreground text-background px-6 py-3 rounded-full gap-5 font-sans"
+        class="fixed bottom-24 md:bottom-8 left-1/2 -translate-x-1/2 z-[60] flex w-max max-w-[calc(100%-2rem)] flex-wrap items-center justify-center bg-foreground text-background px-3 py-2 sm:px-6 sm:py-3 rounded-2xl sm:rounded-full gap-x-3 gap-y-1 sm:gap-x-5 font-sans"
       >
         <div class="flex items-center gap-2">
           <span class="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground font-black text-xs">{{ selectedTrackIds.length }}</span>
           <span class="font-bold text-sm whitespace-nowrap">{{ t('trackTable.tracksSelected') }}</span>
         </div>
-        <div class="w-px h-5 bg-background/20" />
-        <button type="button" class="text-sm font-bold flex items-center gap-2 hover:text-primary transition-colors whitespace-nowrap" @click="openPlaylistModal()">
+        <div class="hidden sm:block w-px h-5 bg-background/20" />
+        <button type="button" class="text-sm font-bold flex min-h-9 items-center gap-2 hover:text-primary transition-colors whitespace-nowrap" @click="openPlaylistModal()">
           <ListMusic class="w-4 h-4" /> {{ t('trackTable.addToPlaylistBulk') }}
         </button>
-        <button type="button" class="text-sm font-bold flex items-center gap-2 hover:text-primary transition-colors whitespace-nowrap" @click="openTagModal()">
+        <button type="button" class="text-sm font-bold flex min-h-9 items-center gap-2 hover:text-primary transition-colors whitespace-nowrap" @click="openTagModal()">
           <Tags class="w-4 h-4" /> {{ t('trackTable.addTagsBulk') }}
         </button>
         <button type="button" class="ml-2 text-muted-foreground hover:text-background p-1 transition-colors" :title="t('trackTable.clearSelection')" @click="clearSelection">

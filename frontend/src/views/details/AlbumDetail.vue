@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useSyncAlbumDetailWithLibrary } from '@/composables/useSyncAlbumDetailWithLibrary'
 import { useDocumentTitle } from '@/composables/useDocumentTitle'
 import { formatTrackDocumentTitle } from '@/lib/documentTitle'
@@ -22,12 +22,12 @@ import TrackListTable from '@/components/shared/TrackListTable.vue'
 import TrackListToolbar from '@/components/shared/TrackListToolbar.vue'
 import ArtistListTable from '@/components/shared/ArtistListTable.vue'
 import SectionHeader from '@/components/shared/SectionHeader.vue'
+import TagLinks from '@/components/shared/TagLinks.vue'
 import LoadingSpinner from '@/components/shared/LoadingSpinner.vue'
 const { t } = useI18n()
 const durationLabel = useDurationLabel()
 
 const route = useRoute()
-const router = useRouter()
 const library = useLibraryStore()
 const metadataEdit = useMetadataEditStore()
 const player = usePlayerStore()
@@ -107,14 +107,14 @@ const albumCoverUrl = computed(() => {
 
 const playSequential = () => {
   if (displayTracks.value.length > 0) {
-    player.playNewQueue(displayTracks.value, 0)
+    void player.playNewQueue(displayTracks.value, 0, { isShuffle: false })
   }
 }
 
 const playShuffle = () => {
   if (displayTracks.value.length > 0) {
-    player.isShuffle = true
-    player.playNewQueue(displayTracks.value, Math.floor(Math.random() * displayTracks.value.length))
+    const index = Math.floor(Math.random() * displayTracks.value.length)
+    void player.playNewQueue(displayTracks.value, index, { isShuffle: true })
   }
 }
 
@@ -158,16 +158,7 @@ const handleEdit = async () => {
       </Button>
     </div>
 
-    <div v-if="album.tags && album.tags.length > 0" class="flex flex-wrap gap-2 px-2 mb-6">
-      <span
-        v-for="tag in album.tags"
-        :key="tag"
-        class="px-3 py-1.5 bg-muted text-muted-foreground text-[10px] font-black rounded-md uppercase tracking-wider border hover:bg-primary/10 hover:text-primary transition-colors cursor-pointer"
-        @click="router.push({ name: 'tag-detail', params: { name: tag } })"
-      >
-        #{{ tag }}
-      </span>
-    </div>
+    <TagLinks v-if="album.tags?.length" :tags="album.tags" />
 
     <section v-if="showTracksSection" class="space-y-4">
       <TrackListToolbar

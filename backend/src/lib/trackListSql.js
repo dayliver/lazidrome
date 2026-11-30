@@ -1,5 +1,9 @@
 /** Shared track list SELECT/JOIN fragments used by track, home, stats, tags repos. */
 
+export const TRACK_LISTEN_SECONDS_SQL = `(
+  SELECT COALESCE(SUM(h.listened_sec), 0) FROM play_history h WHERE h.track_id = t.id
+)`;
+
 export const TRACK_LIST_FROM = `
     FROM track_metadata t
     JOIN track_filedata f ON t.file_id = f.id
@@ -12,6 +16,7 @@ export const TRACK_LIST_FROM = `
 export const TRACK_LIST_CORE_COLUMNS = `
       t.id, t.title, t.rating, t.starred,
       COALESCE(t.year, alb.year) AS year, t.tags, t.play_count, t.last_played,
+      ${TRACK_LISTEN_SECONDS_SQL} AS total_listen_sec,
       COALESCE(t.volume_pct, 100) AS volume_pct,
       t.custom_cover_type, f.duration, f.format, f.bitrate,
       alb.id as albumId, alb.name as albumName, alb.cover_type as albumCoverType,

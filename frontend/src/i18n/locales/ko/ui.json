@@ -51,6 +51,7 @@
   "safeImage": {
     "artist": "아티스트 이미지",
     "album": "앨범 커버",
+    "tag": "태그 커버",
     "track": "곡 앨범 아트"
   },
   "library": {
@@ -117,6 +118,7 @@
     "year": "연도",
     "rating": "별점",
     "playCount": "재생 횟수",
+    "totalListenTime": "누적 재생 시간",
     "scannedAt": "등록 일시",
     "selectAll": "전체 선택",
     "selected": "곡 {count}개 선택됨",
@@ -474,7 +476,8 @@
   "tagBulk": {
     "title": "태그 일괄 적용",
     "searchPlaceholder": "태그 검색…",
-    "newPlaceholder": "새 태그 입력 후 Enter",
+    "newPlaceholder": "새 태그 이름",
+    "addNew": "새 태그 추가",
     "empty": "아직 태그가 없습니다.",
     "noMatch": "일치하는 태그가 없습니다.",
     "createHint": "아래에 입력하면 새 태그를 만들 수 있습니다.",

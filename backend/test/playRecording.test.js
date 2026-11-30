@@ -7,6 +7,7 @@ const tempDb = useTempDatabase();
 const restoreConsole = silenceConsole();
 const { getDB, initDB } = await import('../src/db.js');
 const {
+  findTracksPage,
   recordTrackPlayWithHistory,
   getTrackScrobbleMeta,
   markPlayHistoryScrobbled,
@@ -16,7 +17,10 @@ restoreConsole();
 
 const db = getDB();
 
-test.after(() => tempDb.cleanup());
+test.after(() => {
+  db.close();
+  tempDb.cleanup();
+});
 
 test('50% 이상 재생이면 기록하고 실측 listened_sec을 남긴다', () => {
   const { trackId } = seedTrack(db, { durationSec: 200 });
@@ -25,6 +29,7 @@ test('50% 이상 재생이면 기록하고 실측 listened_sec을 남긴다', ()
 
   assert.equal(result.recorded, true);
   assert.equal(result.play_count, 1);
+  assert.equal(result.total_listen_sec, 150);
   assert.ok(result.playHistoryId != null);
 
   const row = db.prepare('SELECT * FROM play_history WHERE id = ?').get(result.playHistoryId);
@@ -35,6 +40,25 @@ test('50% 이상 재생이면 기록하고 실측 listened_sec을 남긴다', ()
   const track = db.prepare('SELECT play_count, last_played FROM track_metadata WHERE id = ?').get(trackId);
   assert.equal(track.play_count, 1);
   assert.ok(track.last_played);
+});
+
+test('태그 목록은 재생 횟수와 무관하게 누적 재생 초로 정렬된다', () => {
+  const { trackId: shortId } = seedTrack(db, { durationSec: 200 });
+  const { trackId: longId } = seedTrack(db, { durationSec: 200 });
+  const { trackId: unplayedId } = seedTrack(db);
+  db.prepare(`UPDATE track_metadata SET tags = '["listen-sort"]', play_count = ?
+    WHERE id = ?`).run(2, shortId);
+  db.prepare(`UPDATE track_metadata SET tags = '["listen-sort"]'
+    WHERE id IN (?, ?)`).run(longId, unplayedId);
+  const insert = db.prepare('INSERT INTO play_history (track_id, listened_sec) VALUES (?, ?)');
+  insert.run(shortId, 60);
+  insert.run(shortId, 60);
+  assert.equal(recordTrackPlayWithHistory(longId, 121).total_listen_sec, 121);
+
+  const rows = findTracksPage(0, 3, { tag: 'listen-sort', sorts: 'total_listen_sec:desc' });
+  assert.deepEqual(rows.map(({ id, total_listen_sec }) => [id, total_listen_sec]), [
+    [longId, 121], [shortId, 120], [unplayedId, 0],
+  ]);
 });
 
 test('listened_sec은 곡 길이를 넘지 않는다 (HLS 큐 좌표 등으로 peak이 부풀 수 있음)', () => {

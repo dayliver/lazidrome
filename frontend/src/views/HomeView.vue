@@ -89,18 +89,12 @@ const bleedRightClass = 'w-[calc(100%+1rem)] max-w-none -mr-4 md:w-[calc(100%+3r
             >
               <div class="relative aspect-square w-full overflow-hidden bg-muted">
                 <SafeImage
-                  v-if="v.type !== 'tag' && v.coverSrc"
+                  v-if="v.type === 'tag' || v.coverSrc"
                   :src="v.coverSrc"
                   :type="v.imageType"
                   :alt="t('pages.home.coverAlt', { name: v.displayName })"
                   class="aspect-square h-full w-full object-cover"
                 />
-                <div
-                  v-else-if="v.type === 'tag'"
-                  class="flex aspect-square h-full w-full items-center justify-center bg-muted text-lg font-bold text-muted-foreground"
-                >
-                  #
-                </div>
                 <div
                   v-else
                   class="flex aspect-square h-full w-full items-center justify-center bg-secondary text-xl font-bold text-muted-foreground"
