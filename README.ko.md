@@ -21,6 +21,7 @@
 - **가져오기** — 로컬 업로드, YouTube (`yt-dlp` + `ffmpeg` 필요)
 - **파일 탐색기** — 디스크의 음악 폴더 확인
 - **메타데이터** — 태그 편집; Last.fm 보강(선택)
+- **터미널 플레이어** — [`lazidrome-cli`](./cli/README.md): mpv로 재생, 웹·폰에서 리모컨 조종, waybar·playerctl 연동
 - **PWA** — 설치형 웹 앱
 - **인증** — 비밀번호 로그인(JWT); 스트림·커버용 서명 URL
 

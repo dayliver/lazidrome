@@ -21,6 +21,7 @@
 - **Import** — upload local audio, or pull from YouTube (needs `yt-dlp` + `ffmpeg`)
 - **Files browser** — inspect the music folder on disk
 - **Metadata** — edit tags; optional Last.fm enrichment
+- **Terminal player** — [`lazidrome-cli`](./cli/README.md): plays through mpv, remote-controlled from the web/phone, waybar/playerctl via MPRIS
 - **PWA** — installable web app
 - **Auth** — password login (JWT); signed URLs for streams and cover art
 

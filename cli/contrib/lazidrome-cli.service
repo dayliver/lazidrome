@@ -1,0 +1,19 @@
+# systemd 사용자 서비스 — 로그인하면 lazidrome-cli가 대기 모드로 켜진다.
+#   cp contrib/lazidrome-cli.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now lazidrome-cli
+# 로그: journalctl --user -u lazidrome-cli -f
+[Unit]
+Description=Lazidrome terminal player (standby, controlled from the web)
+After=pipewire.service pipewire-pulse.service network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=%h/.cargo/bin/lazidrome-cli run
+Restart=on-failure
+RestartSec=5
+# 종료 코드 2 = 로그인 만료. 재시작해도 소용없으니 멈춘다 (`lazidrome-cli login` 후 다시 start)
+RestartPreventExitStatus=2
+
+[Install]
+WantedBy=default.target
