@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# Lazidrome 원클릭 배포: 빌드 → 원격 정지 → rsync → 원격 기동
+# Lazidrome 원클릭 배포 (운영 서버에서 직접 실행): 빌드 → rsync → 재기동
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-REMOTE="${LAZI_REMOTE:-home}"
-BACKEND_DIR="${LAZI_REMOTE_DIR:-/srv/lazidrome/backend}"
+DEPLOY_DIR="${LAZI_DEPLOY_DIR:-/srv/lazidrome}"
 
 echo ""
 echo "═══════════════════════════════════════"
-echo "  Lazidrome deploy → ${REMOTE}"
+echo "  Lazidrome deploy → ${DEPLOY_DIR}"
 echo "═══════════════════════════════════════"
 echo ""
 
@@ -19,12 +18,12 @@ npm run build
 
 echo ""
 echo "▶ 2/3  rsync (frontend dist + backend)"
-# Keep the live PM2 process up during sync; step 3 restarts it cleanly.
+# PM2 프로세스는 동기화 중에도 살려 두고, 3단계에서 재기동한다.
 npm run sync
 
 echo ""
-echo "▶ 3/3  원격 백엔드 설치·재기동 (pm2)"
-bash "${ROOT}/scripts/restart-backend-remote.sh"
+echo "▶ 3/3  백엔드 설치·재기동 (pm2)"
+bash "${ROOT}/scripts/restart-backend.sh"
 
 echo ""
 echo "═══════════════════════════════════════"

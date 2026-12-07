@@ -6,12 +6,15 @@
 npm run deploy
 ```
 
+운영 서버에서 저장소를 직접 관리하며, 이 서버의 작업 폴더에서 실행합니다(SSH 없음).
 다음을 **순서대로** 실행합니다.
 
 1. `build-info.json` 생성 + 프론트 빌드  
-2. 원격 백엔드 **정지** (5294 포트)  
-3. `rsync` — `frontend/dist`, `backend/` (`.env`·`node_modules` 제외)  
-4. 원격 `npm install` + 백엔드 **재기동** + `/api` 헬스 확인  
+2. `rsync` — `frontend/dist`, `backend/` → `/srv/lazidrome` (`.env`·`node_modules`·`storage/`·DB 제외)  
+3. `/srv/lazidrome/backend`에서 `npm install --omit=dev` + `pm2 restart lazidrome-backend` + `/api` 헬스 확인  
+
+`npm install`은 pm2가 쓰는 Node(`/usr/local/bin/node` → v20)로 실행합니다. 셸 기본 `node`가 다른 버전이어도
+better-sqlite3 같은 네이티브 모듈이 어긋나지 않게 하기 위해서입니다.
 
 재기동만 다시 할 때:
 
@@ -44,8 +47,9 @@ location / {
 
 | 변수 | 기본값 |
 |------|--------|
-| `LAZI_REMOTE` | `home` (ssh 호스트) |
-| `LAZI_REMOTE_DIR` | `/srv/lazidrome/backend` |
+| `LAZI_DEPLOY_DIR` | `/srv/lazidrome` |
+| `LAZI_PM2_APP` | `lazidrome-backend` |
+| `LAZI_NODE_BIN_DIR` | `/usr/local/bin/node`가 가리키는 Node의 `bin` |
 
 ## 배포 후 확인
 
@@ -70,7 +74,7 @@ location / {
 원본(5294)에 백엔드가 없을 때 발생합니다.
 
 ```bash
-ssh home 'curl -s http://127.0.0.1:5294/api; tail -20 /tmp/lazidrome-backend.log'
+curl -s http://127.0.0.1:5294/api; pm2 logs lazidrome-backend --lines 20 --nostream
 ```
 
 대부분 `npm run deploy` 한 번으로 해결됩니다.

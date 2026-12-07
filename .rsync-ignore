@@ -4,3 +4,4 @@ storage/
 images/
 + database/schema.sql
 - database/*
+/package-lock.json
