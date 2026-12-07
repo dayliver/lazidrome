@@ -45,6 +45,7 @@
 | **0.8.1** | 백엔드 의존성 보안 업데이트 (npm audit 12건 → 0), 이미지 폴더 정적 서빙 끔 — 운영 기동 실패 | — |
 | **0.8.2** | `@fastify/static` 9로 되돌려 운영 복구 (Node 20.18 호환) | — |
 | **0.8.3** | 배포 전 시험 기동·자동 복구, Node 26 LTS (`.nvmrc`) | — |
+| **0.8.4** | `@fastify/static` 11 — 백엔드 npm audit 0건 | — |
 
 ---
 
@@ -273,6 +274,13 @@ glob 경로에 있다. 0.8.1에서 `serve: false`로 그 라우트를 끄고 `se
 
 ---
 
+## 0.8.4 — `@fastify/static` 11 ✅ (2026-12-07)
+
+Node 26에서는 ESM `require()`가 되므로 0.8.2에서 되돌렸던 `@fastify/static` 11을 다시 올렸다.
+백엔드 운영 의존성 npm audit 0건.
+
+---
+
 ## 0.9 — 기반 정비 (다음)
 
 [DIRECTION-2026-12.md](./DIRECTION-2026-12.md) 축 1. 새 기능보다 이후 작업 속도를 정하는 기반.
@@ -282,7 +290,7 @@ glob 경로에 있다. 0.8.1에서 `serve: false`로 그 라우트를 끄고 `se
 | 0.9.1 | 버전 기반 DB 마이그레이션 (`PRAGMA user_version`, 적용 전 자동 백업) | ⬜ |
 | 0.9.2 | 재생 프로토콜 명세 (`docs/PLAYBACK-PROTOCOL.md`) + 웹·CLI 계약 테스트 | ⬜ |
 | 0.9.3 | CI (백엔드 테스트를 **운영과 같은 Node**로, `vue-tsc`, `cargo clippy`·`test`) | ⬜ |
-| 0.9.5 | ~~운영 Node 올리기~~ (0.8.3), `@fastify/static` 11로 다시 올리기 | 🔧 |
+| 0.9.5 | ~~운영 Node 올리기~~ (0.8.3), ~~`@fastify/static` 11~~ (0.8.4) | ✅ |
 | 0.9.4 | 프론트 단위 테스트 (Vitest) — 큐·청취 시간·서명 캐시부터 | ⬜ |
 
 ## 백로그
