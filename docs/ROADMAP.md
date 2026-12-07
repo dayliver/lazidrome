@@ -118,6 +118,8 @@
 | 0.7.3 | ✅ | 2.3b HLS CDN + hls.light |
 | 0.7.4 | ✅ | 아티스트/앨범 삭제, 정렬·고아·상세 필터 |
 | 0.7.5 | ✅ | 트랙 volume_pct·year, FullPlayer·차트 UX |
+| 0.8.0-alpha.1–8 | ✅ | 재생 기록·기기 귀속·Android 연속 스트림·Capacitor 셸 |
+| 0.8.0 | ✅ | 알파 종료 — 재생 이관, CLI, 연간 회고 |
 
 상세 일정·체크리스트: **[ROADMAP-RELEASES.md](./ROADMAP-RELEASES.md)**
 
