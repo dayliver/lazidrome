@@ -98,8 +98,10 @@ fastify.register(fastifyJwt, {
   secret: JWT_SECRET,
 });
 
+// reply.sendFile()만 쓴다. serve를 켜 두면 이미지 폴더 전체가 서명 없이 `/`에 열린다.
 fastify.register(fastifyStatic, {
   root: path.resolve(IMAGES_PATH),
+  serve: false,
   decorateReply: true,
 });
 

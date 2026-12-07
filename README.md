@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| **Version** | 0.8.0 |
+| **Version** | 0.8.1 |
 | **Stack** | Vue 3 + Vite (web app) · Fastify + SQLite (API & streaming) |
 | **Languages** | English · Korean (UI) |
 

@@ -16,6 +16,9 @@ PM2="${NODE_BIN_DIR}/pm2"
 cd "$DIR"
 echo "→ npm install (production deps, node $(node -v))…"
 npm install --omit=dev
+# 운영 lockfile은 배포 때 보존하므로, 하위 의존성 보안 수정은 여기서 받는다(메이저 변경 없음).
+echo "→ npm audit fix (production deps, non-breaking)…"
+npm audit fix --omit=dev || echo "   (audit fix 실패 — 배포는 계속)"
 
 if ! grep -q '^CORS_ORIGINS=.*lazidrome' .env 2>/dev/null; then
   echo "→ CORS_ORIGINS 추가 (없을 때만)"
