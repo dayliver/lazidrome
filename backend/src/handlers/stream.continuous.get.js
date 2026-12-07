@@ -88,6 +88,8 @@ export async function streamContinuousHandler(request, reply) {
     .code(200)
     .header('Content-Type', 'audio/mpeg')
     .header('Cache-Control', 'no-store')
+    // Live ffmpeg pipe: byte ranges cannot be served. Tell the browser not to try.
+    .header('Accept-Ranges', 'none')
     .header('X-Lazidrome-Continuous', '1')
     .header('X-Lazidrome-Track-Ids', resolvedIds.join(','))
     .send(child.stdout);

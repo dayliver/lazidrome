@@ -115,6 +115,11 @@ let hlsSegmentDurations = []
  * }}
  */
 let pendingContinuousSlice = null
+/**
+ * Bumped on every user skip / new queue. Async playback starters compare against it
+ * after each await so a slower, older request cannot overwrite a newer one.
+ */
+let playbackGeneration = 0
 
 const inQueueTimeline = () => hlsQueueMode || continuousQueueMode
 
@@ -644,8 +649,11 @@ export const usePlayerStore = defineStore('player', () => {
     if (!trackId) return
     const url = getCachedStreamUrl(trackId) || composeStreamUrl(trackId)
     if (!url) {
+      const gen = playbackGeneration
+      const base = hlsSliceBaseIndex
       void auth.prefetchStreamSignatures([trackId]).then(() => {
         if (!continuousQueueMode || pendingContinuousSlice) return
+        if (gen !== playbackGeneration || base !== hlsSliceBaseIndex) return
         const ready = composeStreamUrl(trackId)
         if (!ready) return
         cacheStreamUrl(trackId, ready)
@@ -764,12 +772,27 @@ export const usePlayerStore = defineStore('player', () => {
     return false
   }
 
+  /**
+   * continuous.mp3 is a live ffmpeg pipe without Range support. Seeking past what is
+   * already downloaded makes the browser re-request the URL, and the audio it gets
+   * back no longer matches the timeline we index tracks with.
+   */
+  const isTimelinePositionBuffered = (sec) => {
+    const b = audio.value?.buffered
+    if (!b || !Number.isFinite(sec)) return false
+    for (let i = 0; i < b.length; i++) {
+      if (sec >= b.start(i) && sec < b.end(i) - 1) return true
+    }
+    return false
+  }
+
   const seekQueueTimelineToIndex = (absoluteIndex) => {
     if (!inQueueTimeline()) return false
     const localIdx = absoluteIndex - hlsSliceBaseIndex
     if (localIdx < 0 || localIdx >= hlsSegmentStarts.length) return false
     const segStart = hlsSegmentStarts[localIdx]
     if (!Number.isFinite(segStart)) return false
+    if (continuousQueueMode && !isTimelinePositionBuffered(segStart)) return false
     suppressTrackEnded = true
     try {
       audio.value.currentTime = segStart
@@ -837,6 +860,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const startContinuousPlayback = async (fromIndex = currentIndex.value) => {
+    const gen = playbackGeneration
     const { idx, ids } = prepareQueueSliceTimeline(fromIndex, CONTINUOUS_SLICE_TRACKS)
     currentIndex.value = idx
     if (ids.length < 2) {
@@ -883,6 +907,7 @@ export const usePlayerStore = defineStore('player', () => {
     try {
       await play()
     } catch (e) {
+      if (gen !== playbackGeneration) return
       console.warn('Continuous queue play failed, falling back', e)
       destroyQueueTimeline()
       if (wantsHlsQueue() && auth.token) {
@@ -896,6 +921,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const startHlsPlayback = async (fromIndex = currentIndex.value) => {
+    const gen = playbackGeneration
     const { idx, ids, slice } = prepareQueueSliceTimeline(fromIndex)
     currentIndex.value = idx
     if (ids.length < 2) {
@@ -905,6 +931,7 @@ export const usePlayerStore = defineStore('player', () => {
     }
 
     await auth.prefetchStreamSignatures(ids)
+    if (gen !== playbackGeneration) return
     const playlistUrl = composePlaylistApiUrl(ids)
     const segmentDurations = slice.map((tr) => {
       const d = Number(tr?.duration_sec ?? tr?.duration)
@@ -923,6 +950,7 @@ export const usePlayerStore = defineStore('player', () => {
         segmentDurations,
       })
     } catch (e) {
+      if (gen !== playbackGeneration) return
       console.warn('HLS queue unavailable, falling back to direct stream', e)
       destroyQueueTimeline()
       await startPlaybackDirect()
@@ -930,6 +958,7 @@ export const usePlayerStore = defineStore('player', () => {
     } finally {
       suppressTrackEnded = false
     }
+    if (gen !== playbackGeneration) return
 
     const tr = queue.value[idx]
     playSessionPeakSec.value = 0
@@ -1671,11 +1700,13 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const startPlaybackDirect = async ({ allowStandbyPreload = true } = {}) => {
+    const gen = playbackGeneration
     const track = currentTrack.value
     if (!track?.id) return
     await warmStreamUrlCache(queue.value, { fromIndex: currentIndex.value })
+    if (gen !== playbackGeneration) return
     const url = getCachedStreamUrl(track.id) || (await buildStreamUrl(track.id))
-    if (!url) return
+    if (!url || gen !== playbackGeneration) return
     applyStreamUrlToMainAudio(track, url)
     await play()
     if (allowStandbyPreload && !isAndroidPlaybackUa()) preloadUpcomingTrack()
@@ -1717,6 +1748,7 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const next = async () => {
+    playbackGeneration++
     flushPlaySessionToServer()
     if (queue.value.length === 0) return
     const ni = resolveNextIndex()
@@ -1752,6 +1784,7 @@ export const usePlayerStore = defineStore('player', () => {
       seekToLocalSeconds(0)
       return
     }
+    playbackGeneration++
     flushPlaySessionToServer()
     const pi = currentIndex.value <= 0 ? queue.value.length - 1 : currentIndex.value - 1
     if (inQueueTimeline() && seekQueueTimelineToIndex(pi)) {
@@ -1779,6 +1812,7 @@ export const usePlayerStore = defineStore('player', () => {
    * @param {{ startPositionSec?: number }} [opts] 다른 기기에서 이관받을 때 그 위치에서 이어 재생
    */
   const playNewQueue = async (newQueue, startIndex = 0, opts = {}) => {
+    playbackGeneration++
     flushPlaySessionToServer()
     resetPlaybackBuffers()
     if (typeof opts.isShuffle === 'boolean') isShuffle.value = opts.isShuffle
