@@ -42,7 +42,8 @@
 | **0.8.0-alpha.7** | Android continuous queue stream, Capacitor 셸, 백그라운드 핸드오프 | — |
 | **0.8.0-alpha.8** | 심볼릭 링크 라이브러리에서 음원 교체 실패 수정 | — |
 | **0.8.0** | 알파 종료 — 재생 이관, lazidrome-cli, 연간 회고, Android 건너뛰기 수정, 운영 서버 직접 배포 | — |
-| **0.8.1** | 백엔드 의존성 보안 업데이트 (npm audit 12건 → 0), 이미지 폴더 정적 서빙 끔 | — |
+| **0.8.1** | 백엔드 의존성 보안 업데이트 (npm audit 12건 → 0), 이미지 폴더 정적 서빙 끔 — 운영 기동 실패 | — |
+| **0.8.2** | `@fastify/static` 9로 되돌려 운영 복구 (Node 20.18 호환) | — |
 
 ---
 
@@ -238,6 +239,24 @@ UTC로 묶는 것은 UI가 쓰지 않는 `GET /api/stats/plays`뿐이다.
 쓰므로 알려진 우회 조건에 직접 해당하지는 않았지만 그대로 올렸다. 이미지 폴더는 nginx가 `/api/`만 백엔드로
 넘겨 외부에 노출되지 않았으나, 서명 검사를 거치지 않는 경로라 꺼 두었다.
 
+**운영 장애:** 0.8.1 배포 직후 백엔드가 기동하지 못해 약 3분간 API가 멈췄다. `@fastify/static` 10.1.2 이상·11은
+ESM 전용 `content-disposition@3`을 `require()`하는데, 이는 Node 20.19부터 된다. 운영은 Node 20.18.3이다.
+저장소 쪽 테스트는 Node 26으로 돌아 이 차이를 잡지 못했다.
+
+---
+
+## 0.8.2 — 운영 복구 ✅ (2026-12-07)
+
+| # | 작업 | 상태 |
+|---|------|------|
+| 0.8.2.1 | `@fastify/static`을 `^9.1.1`(9.3.0)로 되돌림 | ✅ |
+
+남은 audit 3건(`@fastify/static` 9 high, `glob`·`minimatch` moderate)은 모두 `@fastify/static`의 정적 라우트와
+glob 경로에 있다. 0.8.1에서 `serve: false`로 그 라우트를 끄고 `sendFile()`만 쓰므로 공격 경로는 없다.
+운영 Node를 20.19 이상(가능하면 22 LTS)으로 올린 뒤 `@fastify/static` 11로 다시 올린다.
+
+교훈: 운영과 같은 Node로 테스트해야 한다 → 0.9 CI에서 Node 20(운영 버전)으로 돌린다.
+
 ---
 
 ## 0.9 — 기반 정비 (다음)
@@ -248,7 +267,8 @@ UTC로 묶는 것은 UI가 쓰지 않는 `GET /api/stats/plays`뿐이다.
 |---|------|------|
 | 0.9.1 | 버전 기반 DB 마이그레이션 (`PRAGMA user_version`, 적용 전 자동 백업) | ⬜ |
 | 0.9.2 | 재생 프로토콜 명세 (`docs/PLAYBACK-PROTOCOL.md`) + 웹·CLI 계약 테스트 | ⬜ |
-| 0.9.3 | CI (백엔드 테스트, `vue-tsc`, `cargo clippy`·`test`) | ⬜ |
+| 0.9.3 | CI (백엔드 테스트를 **운영과 같은 Node**로, `vue-tsc`, `cargo clippy`·`test`) | ⬜ |
+| 0.9.5 | 운영 Node 20.18 → 22 LTS, 그 뒤 `@fastify/static` 11 | ⬜ |
 | 0.9.4 | 프론트 단위 테스트 (Vitest) — 큐·청취 시간·서명 캐시부터 | ⬜ |
 
 ## 백로그

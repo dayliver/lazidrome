@@ -1,6 +1,6 @@
 {
   "name": "lazidrome-backend",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "description": "",
   "type": "module",
   "main": "index.js",
@@ -17,7 +17,7 @@
     "@fastify/jwt": "^10.0.0",
     "@fastify/multipart": "^10.0.0",
     "@fastify/rate-limit": "^10.3.0",
-    "@fastify/static": "^11.0.0",
+    "@fastify/static": "^9.3.0",
     "@fastify/websocket": "^11.2.0",
     "better-sqlite3": "^12.9.0",
     "chokidar": "^5.0.0",
