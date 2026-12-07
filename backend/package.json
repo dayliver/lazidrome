@@ -1,6 +1,6 @@
 {
   "name": "lazidrome-backend",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "description": "",
   "type": "module",
   "main": "index.js",
@@ -27,5 +27,8 @@
     "music-metadata": "^11.12.3",
     "sharp": "^0.35.6",
     "ulid": "^3.0.2"
+  },
+  "engines": {
+    "node": ">=26.14.0 <27"
   }
 }

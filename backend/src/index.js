@@ -46,8 +46,13 @@ initDB();
 const TRACKS_PATH = process.env.TRACKS_PATH || './storage/tracks';
 const IMAGES_PATH = process.env.IMAGES_PATH || './storage/images';
 rebindTrackFilePaths(TRACKS_PATH);
-startScanner(TRACKS_PATH);
-startPageVisitsPruneScheduler();
+// 배포 전 시험 기동(scripts/deploy.sh): DB 복사본으로 뜨고, 음원·이미지 폴더를 건드리는 스캐너와
+// 백그라운드 정리는 돌리지 않는다.
+const PREFLIGHT = process.env.LAZI_PREFLIGHT === '1';
+if (!PREFLIGHT) {
+  startScanner(TRACKS_PATH);
+  startPageVisitsPruneScheduler();
+}
 
 const fastify = Fastify({
   logger: true,

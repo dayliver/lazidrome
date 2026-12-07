@@ -7,19 +7,28 @@ npm run deploy
 ```
 
 운영 서버에서 저장소를 직접 관리하며, 이 서버의 작업 폴더에서 실행합니다(SSH 없음).
-다음을 **순서대로** 실행합니다.
+새 백엔드가 **운영과 같은 Node로 실제로 뜨는 것을 확인한 뒤에만** 운영을 바꿉니다.
 
-1. `build-info.json` 생성 + 프론트 빌드  
-2. `rsync` — `frontend/dist`, `backend/` → `/srv/lazidrome` (`.env`·`node_modules`·`storage/`·DB 제외)  
-3. `/srv/lazidrome/backend`에서 `npm install --omit=dev` + `pm2 restart lazidrome-backend` + `/api` 헬스 확인  
+1. `build-info.json` 생성 + 프론트 빌드
+2. 스테이징 준비 — 운영 `node_modules`·lockfile에서 출발해 새 코드를 얹고 `/srv/lazidrome/.staging/backend`에서
+   `npm install --omit=dev` · `npm audit fix --omit=dev`. Node 버전이 바뀌었으면 `npm rebuild`
+3. **시험 기동** — 포트 5295, 운영 DB의 온라인 백업 복사본, 스캐너·정리 작업 끔(`LAZI_PREFLIGHT=1`).
+   `/api`가 새 빌드 시각을 내놓고 `continuous.mp3`가 401이어야 통과. 실패하면 **운영은 그대로 두고 멈춘다**
+4. 운영 백엔드를 `/srv/lazidrome/.previous/backend`에 백업 → 교체 → pm2 재기동 → 새 빌드가 응답하는지 확인.
+   실패하면 **백업으로 자동 복구**
+5. 백엔드가 성공한 뒤에만 `frontend/dist` 교체
 
-`npm install`은 pm2가 쓰는 Node(`/usr/local/bin/node` → v20)로 실행합니다. 셸 기본 `node`가 다른 버전이어도
-better-sqlite3 같은 네이티브 모듈이 어긋나지 않게 하기 위해서입니다.
-
-재기동만 다시 할 때:
+Node 버전은 저장소 루트 `.nvmrc` 하나로 정한다(nvm으로 설치). 배포·재기동·되돌리기 모두 그 Node를
+pm2 `--interpreter`로 쓰고, `npm`·네이티브 모듈 빌드도 같은 Node로 돌린다. 테스트도 같은 Node로 돌린다:
 
 ```bash
-npm run deploy:restart
+nvm use            # .nvmrc
+npm test
+```
+
+```bash
+npm run deploy:restart    # 코드는 그대로, .nvmrc Node로 재기동
+npm run deploy:rollback   # 직전 배포 전 백엔드(코드·node_modules·Node)로 되돌리기
 ```
 
 ## 구조
@@ -49,7 +58,9 @@ location / {
 |------|--------|
 | `LAZI_DEPLOY_DIR` | `/srv/lazidrome` |
 | `LAZI_PM2_APP` | `lazidrome-backend` |
-| `LAZI_NODE_BIN_DIR` | `/usr/local/bin/node`가 가리키는 Node의 `bin` |
+| `LAZI_NODE_BIN_DIR` | `~/.nvm/versions/node/v<.nvmrc>/bin` |
+| `LAZI_PM2` | `PATH`의 `pm2`, 없으면 nvm Node 아래 `pm2` |
+| `LAZI_PORT` · `LAZI_PREFLIGHT_PORT` | `5294` · `5295` |
 
 ## 배포 후 확인
 
@@ -77,7 +88,7 @@ location / {
 curl -s http://127.0.0.1:5294/api; pm2 logs lazidrome-backend --lines 20 --nostream
 ```
 
-대부분 `npm run deploy` 한 번으로 해결됩니다.
+직전 배포가 원인이면 `npm run deploy:rollback`, 그 밖에는 `npm run deploy:restart`.
 
 ## 서버 `.env` 체크리스트
 

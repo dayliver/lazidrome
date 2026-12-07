@@ -1,6 +1,6 @@
 {
   "name": "lazidrome",
-  "version": "0.8.2",
+  "version": "0.8.3",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -14,10 +14,10 @@
     "build:info": "node scripts/write-build-info.js",
     "build": "npm run build:info && npm run build -w frontend",
     "sync:frontend": "rsync -uav --delete ./frontend/dist/ ${LAZI_DEPLOY_DIR:-/srv/lazidrome}/frontend/dist/",
-    "sync:backend": "rsync -uav --delete --exclude-from='.rsync-ignore' ./backend/ ${LAZI_DEPLOY_DIR:-/srv/lazidrome}/backend/",
-    "sync": "npm run sync:frontend && npm run sync:backend",
+    "sync": "npm run sync:frontend",
     "deploy": "bash scripts/deploy.sh",
     "deploy:restart": "bash scripts/restart-backend.sh",
+    "deploy:rollback": "bash scripts/rollback-backend.sh",
     "smoke:phase1": "node scripts/smoke-phase1.mjs",
     "smoke:phase1:prod": "LAZI_BASE_URL=https://lazidrome.hwaryong.com LAZI_ORIGIN=https://lazidrome.hwaryong.com LAZI_ENV_FILE=backend/.env node scripts/smoke-phase1.mjs",
     "android:sync": "npm run android:sync -w frontend",
@@ -25,5 +25,8 @@
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=26.14.0 <27"
   }
 }
