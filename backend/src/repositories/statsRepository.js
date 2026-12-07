@@ -1,3 +1,4 @@
+import { DateTime } from 'luxon';
 import { getDB } from '../db.js';
 import { listExcludedDeviceIds, normalizeDeviceId } from './deviceRepository.js';
 import {
@@ -7,7 +8,9 @@ import {
   parsePlayedAt,
   rangeStartInZone,
   resolveStatsTimezone,
+  summarizeYearListening,
   sumListenSecByTrack,
+  yearBoundsInZone,
 } from '../lib/playHistoryTime.js';
 import { TRACK_LIST_CORE_COLUMNS, TRACK_LIST_FROM } from '../lib/trackListSql.js';
 
@@ -182,6 +185,11 @@ function loadPlayHistoryEvents(range = 'all', statsZone = 'UTC', deviceId = null
   `
         )
         .all(...d.params);
+  return rowsToEvents(rows);
+}
+
+/** @param {{ played_at: string, track_id: string, listen_sec: number, device_id?: string | null }[]} rows */
+function rowsToEvents(rows) {
   return rows
     .map((r) => {
       const playedAt = parsePlayedAt(r.played_at);
@@ -190,9 +198,15 @@ function loadPlayHistoryEvents(range = 'all', statsZone = 'UTC', deviceId = null
         playedAt,
         trackId: String(r.track_id),
         listenSec: Number(r.listen_sec) || 0,
+        deviceId: r.device_id ?? null,
       };
     })
     .filter(Boolean);
+}
+
+/** DB 저장 타임존 기준 'YYYY-MM-DD HH:MM:SS' (played_at과 사전순 비교 가능) */
+function toStorageString(dt) {
+  return dt.setZone(getPlayHistoryStorageZone()).toFormat('yyyy-MM-dd HH:mm:ss');
 }
 
 /** 습관·순위 차트: 사용자 IANA 타임존 기준 집계 */
@@ -545,3 +559,133 @@ export function getStatsTopPayload(range, limit = 20, timezoneRaw, options = {})
 }
 
 export { RANGES };
+
+const WRAPPED_MIN_YEAR = 2000;
+const WRAPPED_MAX_YEAR = 2100;
+
+/** 태그별 청취 초 합 (곡 태그 기준, 한 곡의 태그마다 그 곡의 청취 초 전체를 더한다) */
+function topTagsFromEvents(periodEv, limit = 8) {
+  const periodListen = sumListenSecByTrack(periodEv);
+  if (!periodListen.size) return [];
+  const trackIds = [...periodListen.keys()];
+  const placeholders = trackIds.map(() => '?').join(',');
+  const rows = db
+    .prepare(`SELECT id, tags FROM track_metadata WHERE id IN (${placeholders})`)
+    .all(...trackIds);
+
+  const tagSec = new Map();
+  const tagTracks = new Map();
+  for (const row of rows) {
+    let tags = [];
+    try {
+      tags = JSON.parse(row.tags || '[]');
+    } catch {
+      tags = [];
+    }
+    if (!Array.isArray(tags)) continue;
+    const sec = periodListen.get(String(row.id)) || 0;
+    for (const raw of new Set(tags.map((t) => String(t).trim()).filter(Boolean))) {
+      tagSec.set(raw, (tagSec.get(raw) || 0) + sec);
+      tagTracks.set(raw, (tagTracks.get(raw) || 0) + 1);
+    }
+  }
+  return [...tagSec.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, limit)
+    .map(([name, listenSec]) => ({ name, listenSec, trackCount: tagTracks.get(name) || 0 }));
+}
+
+/** 기기별 청취 초 (기기 미상은 id null) */
+function deviceShareFromEvents(periodEv) {
+  const byDevice = new Map();
+  for (const ev of periodEv) {
+    const key = ev.deviceId ?? null;
+    const cur = byDevice.get(key) || { listenSec: 0, plays: 0 };
+    cur.listenSec += Number(ev.listenSec) || 0;
+    cur.plays += 1;
+    byDevice.set(key, cur);
+  }
+  const ids = [...byDevice.keys()].filter(Boolean);
+  const names = new Map();
+  if (ids.length) {
+    const placeholders = ids.map(() => '?').join(',');
+    for (const row of db
+      .prepare(`SELECT id, name FROM playback_devices WHERE id IN (${placeholders})`)
+      .all(...ids)) {
+      names.set(row.id, row.name);
+    }
+  }
+  return [...byDevice.entries()]
+    .map(([id, v]) => ({ id, name: id ? names.get(id) ?? null : null, ...v }))
+    .sort((a, b) => b.listenSec - a.listenSec);
+}
+
+/** 재생 기록이 있는 연도 목록 (사용자 타임존 기준, 최신순) */
+function listWrappedYears(statsZone, deviceId) {
+  const d = deviceScopeFilter(deviceId);
+  const row = db
+    .prepare(`SELECT MIN(played_at) AS a, MAX(played_at) AS b FROM play_history WHERE ${d.sql}`)
+    .get(...d.params);
+  const a = row?.a ? parsePlayedAt(row.a) : null;
+  const b = row?.b ? parsePlayedAt(row.b) : null;
+  if (!a || !b) return [];
+  const years = [];
+  for (let y = b.setZone(statsZone).year; y >= a.setZone(statsZone).year; y--) years.push(y);
+  return years;
+}
+
+/**
+ * 연간 회고 (`/api/stats/wrapped`). 연도 경계는 사용자 타임존 기준.
+ * @param {number | string | undefined} yearRaw 없으면 그 타임존의 올해
+ * @param {string | undefined} timezoneRaw
+ * @param {string | null | undefined} deviceIdRaw
+ */
+export function getWrappedPayload(yearRaw, timezoneRaw, deviceIdRaw = null) {
+  const statsZone = resolveStatsTimezone(timezoneRaw);
+  const deviceId = normalizeDeviceId(deviceIdRaw);
+  const thisYear = DateTime.now().setZone(statsZone).year;
+  const year = yearRaw == null || yearRaw === '' ? thisYear : Number(yearRaw);
+  if (!Number.isInteger(year) || year < WRAPPED_MIN_YEAR || year > WRAPPED_MAX_YEAR) return null;
+
+  const { start, end } = yearBoundsInZone(year, statsZone);
+  const d = deviceScopeFilter(deviceId, 'h.device_id');
+  const rows = db
+    .prepare(
+      `
+    SELECT h.played_at, h.track_id AS track_id, COALESCE(h.listened_sec, 0) AS listen_sec,
+           h.device_id AS device_id
+    FROM play_history h
+    WHERE h.played_at >= ? AND h.played_at < ? AND ${d.sql}
+  `
+    )
+    .all(toStorageString(start), toStorageString(end), ...d.params);
+  const events = rowsToEvents(rows);
+
+  const highlights = summarizeYearListening(events, statsZone);
+  const firstTrack = highlights.firstPlay
+    ? fetchTracksByIdsOrdered([highlights.firstPlay.trackId])[0] ?? null
+    : null;
+  const habits = aggregateListenHabits(events, statsZone);
+
+  return {
+    year,
+    timezone: statsZone,
+    deviceId,
+    availableYears: listWrappedYears(statsZone, deviceId),
+    isPartialYear: year === thisYear,
+    totals: chartTotalsFromEvents(events),
+    tracks: topTracksFromEvents(events, 10, deviceId),
+    artists: topArtistsFromEvents(events, 10),
+    albums: topAlbumsFromEvents(events, 6),
+    tags: topTagsFromEvents(events, 8),
+    devices: deviceShareFromEvents(events),
+    dayOfWeek: habits.dayOfWeek,
+    timeOfDay: habits.timeOfDay,
+    monthly: highlights.monthly,
+    activeDays: highlights.activeDays,
+    peakDay: highlights.peakDay,
+    peakHour: highlights.peakHour,
+    longestStreak: highlights.longestStreak,
+    firstPlay: highlights.firstPlay ? { ...highlights.firstPlay, track: firstTrack } : null,
+  };
+}

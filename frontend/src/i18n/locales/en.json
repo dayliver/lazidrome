@@ -360,5 +360,48 @@
     "unattributed": "Unknown device",
     "unattributedHint": "{count} plays recorded before device attribution existed. Always counted in stats.",
     "saveFailed": "Could not save."
+  },
+  "wrapped": {
+    "title": "Year in review",
+    "titleYear": "{year} in review",
+    "description": "Look back at what you listened to, when, and how much.",
+    "year": "Year",
+    "yearOption": "{year}",
+    "loadError": "Could not load your year in review.",
+    "empty": "No plays were recorded in {year}.",
+    "heroLead": "You listened in {year} for",
+    "heroHours": "{h} hours",
+    "partialYear": "The year isn't over yet. This covers plays up to today.",
+    "days": "{n} days",
+    "monthShort": "{m}",
+    "monthLong": "Month {m}",
+    "hourRange": "{from}:00–{to}:00",
+    "unknownDevice": "Unknown device",
+    "playTop": "Play top {n}",
+    "playFirst": "Play your first song of the year, {title}",
+    "byDay": "By day of week",
+    "byTime": "By time of day",
+    "footnote": "Grouped in {zone}. Rankings are by listen time.",
+    "cta": {
+      "title": "{year} in review",
+      "description": "Your most-played songs and artists of the year, and how you listened."
+    },
+    "sections": {
+      "highlights": "Highlights",
+      "monthly": "Listen time by month",
+      "top": "Top songs and artists",
+      "albums": "Albums",
+      "tags": "Tags",
+      "habits": "Listening habits",
+      "devices": "Devices"
+    },
+    "highlights": {
+      "activeDays": "Days with music",
+      "streak": "Longest streak",
+      "peakDay": "Biggest day",
+      "topMonth": "Biggest month",
+      "peakHour": "Favorite hour",
+      "firstPlay": "First song of the year"
+    }
   }
 }

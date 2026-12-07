@@ -659,6 +659,21 @@ export const useLibraryStore = defineStore('library', () => {
     return body?.data ?? null
   }
 
+  /** 연간 회고 (GET /api/stats/wrapped). year 생략 시 그 타임존의 올해 */
+  const fetchStatsWrapped = async (year, timezone, deviceId = null) => {
+    const q = new URLSearchParams()
+    if (year) q.set('year', String(year))
+    if (timezone) q.set('timezone', timezone)
+    if (deviceId) q.set('deviceId', deviceId)
+    const res = await auth.fetchWithAuth(`/api/stats/wrapped?${q}`)
+    if (!res.ok) {
+      const t = await res.text()
+      throw new Error(t || res.statusText)
+    }
+    const body = await res.json()
+    return body?.data ?? null
+  }
+
   /** 홈: frequent visits + 7d top tracks/artists (1회) */
   const fetchHomeDashboard = async ({ limit = 20, visitLimit = 24, timezone } = {}) => {
     const q = new URLSearchParams({
@@ -736,6 +751,7 @@ export const useLibraryStore = defineStore('library', () => {
     fetchStatsPlays,
     fetchStatsHabits,
     fetchStatsTop,
+    fetchStatsWrapped,
     fetchHomeDashboard,
     fetchPlayHistory,
   }

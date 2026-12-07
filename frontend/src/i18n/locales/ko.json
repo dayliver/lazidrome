@@ -360,5 +360,48 @@
     "unattributed": "기기 미상",
     "unattributedHint": "기기 귀속 도입 전에 쌓인 재생 {count}건입니다. 항상 통계에 포함됩니다.",
     "saveFailed": "저장하지 못했습니다."
+  },
+  "wrapped": {
+    "title": "연간 회고",
+    "titleYear": "{year} 회고",
+    "description": "한 해 동안 무엇을, 언제, 얼마나 들었는지 돌아봅니다.",
+    "year": "연도",
+    "yearOption": "{year}년",
+    "loadError": "회고를 불러오지 못했습니다.",
+    "empty": "{year}년에 기록된 재생이 없습니다.",
+    "heroLead": "{year}년에 들은 음악",
+    "heroHours": "{h}시간",
+    "partialYear": "올해는 아직 끝나지 않았습니다. 오늘까지의 기록입니다.",
+    "days": "{n}일",
+    "monthShort": "{m}월",
+    "monthLong": "{m}월",
+    "hourRange": "{from}시–{to}시",
+    "unknownDevice": "기기 미상",
+    "playTop": "상위 {n}곡 재생",
+    "playFirst": "올해 첫 곡 {title} 재생",
+    "byDay": "요일별",
+    "byTime": "시간대별",
+    "footnote": "{zone} 기준으로 집계했습니다. 순위는 청취 시간 순입니다.",
+    "cta": {
+      "title": "{year} 회고",
+      "description": "올해 가장 많이 들은 곡과 아티스트, 청취 습관을 한눈에 봅니다."
+    },
+    "sections": {
+      "highlights": "하이라이트",
+      "monthly": "월별 청취 시간",
+      "top": "가장 많이 들은 곡·아티스트",
+      "albums": "앨범",
+      "tags": "태그",
+      "habits": "청취 습관",
+      "devices": "기기"
+    },
+    "highlights": {
+      "activeDays": "음악을 들은 날",
+      "streak": "최장 연속 청취",
+      "peakDay": "가장 많이 들은 날",
+      "topMonth": "가장 많이 들은 달",
+      "peakHour": "가장 많이 듣는 시간",
+      "firstPlay": "올해의 첫 곡"
+    }
   }
 }

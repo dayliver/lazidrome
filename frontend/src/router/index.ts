@@ -40,6 +40,12 @@ const router = createRouter({
       meta: { requiresAuth: true, titleKey: 'charts.title' },
     },
     {
+      path: '/wrapped/:year(\\d{4})?',
+      name: 'wrapped',
+      component: () => import('@/views/WrappedView.vue'),
+      meta: { requiresAuth: true, titleKey: 'wrapped.title' },
+    },
+    {
       path: '/charts/weekly',
       name: 'charts-weekly',
       component: () => import('@/views/charts/ChartsDetail.vue'),

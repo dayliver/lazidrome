@@ -2,6 +2,7 @@ import {
   getPlayStatsPayload,
   getHabitStatsPayload,
   getStatsTopPayload,
+  getWrappedPayload,
   RANGES,
   CHART_RANGES,
   HABIT_RANGES,
@@ -60,4 +61,25 @@ export async function getStatsTopHandler(request, reply) {
     request.log.error(err);
     return reply.code(500).send({ success: false, error: '통계 상위 목록 조회 중 오류가 발생했습니다.' });
   }
+}
+
+export async function getStatsWrappedHandler(request, reply) {
+  const payload = getWrappedPayload(
+    request.query?.year,
+    request.query?.timezone,
+    request.query?.deviceId,
+  );
+  if (!payload) {
+    return reply.code(400).send({ success: false, error: '유효하지 않은 year입니다.' });
+  }
+  const tracks = parseTagsRows(payload.tracks || []);
+  const firstTrack = payload.firstPlay?.track ? parseTagsRows([payload.firstPlay.track])[0] : null;
+  return {
+    success: true,
+    data: {
+      ...payload,
+      tracks,
+      firstPlay: payload.firstPlay ? { ...payload.firstPlay, track: firstTrack } : null,
+    },
+  };
 }

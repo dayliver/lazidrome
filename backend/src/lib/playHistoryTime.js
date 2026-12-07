@@ -165,3 +165,80 @@ export function sumListenSecByTrack(events) {
   }
   return totals;
 }
+
+/**
+ * `year`의 1월 1일 0시부터 다음 해 1월 1일 0시(제외)까지, `zone` 기준.
+ * @param {number} year
+ * @param {string} zone
+ */
+export function yearBoundsInZone(year, zone) {
+  const start = DateTime.fromObject({ year, month: 1, day: 1 }, { zone });
+  return { start, end: start.plus({ years: 1 }) };
+}
+
+/**
+ * 연간 회고용 하이라이트. 이벤트는 이미 그 해로 걸러져 있어야 한다.
+ * @param {{ playedAt: import('luxon').DateTime, listenSec: number, trackId: string }[]} events
+ * @param {string} zone
+ */
+export function summarizeYearListening(events, zone) {
+  const monthly = Array.from({ length: 12 }, (_, i) => ({ month: i + 1, listenSec: 0, plays: 0 }));
+  const hourSec = Array(24).fill(0);
+  /** @type {Map<string, number>} yyyy-MM-dd → 청취 초 */
+  const daySec = new Map();
+  let first = null;
+
+  for (const ev of events) {
+    const local = ev.playedAt.setZone(zone);
+    const sec = Number(ev.listenSec) || 0;
+    const m = monthly[local.month - 1];
+    m.plays += 1;
+    m.listenSec += sec;
+    hourSec[local.hour] += sec;
+    const day = local.toFormat('yyyy-MM-dd');
+    daySec.set(day, (daySec.get(day) || 0) + sec);
+    if (!first || ev.playedAt < first.playedAt) first = ev;
+  }
+
+  let peakDay = null;
+  for (const [date, listenSec] of daySec) {
+    if (!peakDay || listenSec > peakDay.listenSec) peakDay = { date, listenSec };
+  }
+
+  let peakHour = null;
+  hourSec.forEach((listenSec, hour) => {
+    if (listenSec > 0 && (!peakHour || listenSec > peakHour.listenSec)) {
+      peakHour = { hour, listenSec };
+    }
+  });
+
+  // 하루라도 재생 기록이 있으면 "들은 날"로 센다.
+  const days = [...daySec.keys()].sort();
+  let longestStreak = null;
+  let runStart = null;
+  let prev = null;
+  for (const d of days) {
+    const cur = DateTime.fromISO(d, { zone });
+    if (prev && cur.diff(prev, 'days').days === 1) {
+      // 이어지는 날
+    } else {
+      runStart = cur;
+    }
+    const length = Math.round(cur.diff(runStart, 'days').days) + 1;
+    if (!longestStreak || length > longestStreak.days) {
+      longestStreak = { days: length, from: runStart.toISODate(), to: cur.toISODate() };
+    }
+    prev = cur;
+  }
+
+  return {
+    monthly,
+    activeDays: daySec.size,
+    peakDay,
+    peakHour,
+    longestStreak,
+    firstPlay: first
+      ? { trackId: first.trackId, playedAt: first.playedAt.setZone(zone).toISO() }
+      : null,
+  };
+}
