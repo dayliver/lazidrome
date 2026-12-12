@@ -1,5 +1,6 @@
 import { defineStore } from 'pinia'
-import { ref, computed, shallowRef, watch } from 'vue'
+import { ref, computed, shallowRef, watch, onScopeDispose } from 'vue'
+import { createAudioOutputMonitor } from '@/lib/audioOutputMonitor.js'
 import { t } from '@/i18n/t'
 import { useAuthStore } from './auth'
 import { useLibraryStore } from './library'
@@ -169,6 +170,9 @@ export const usePlayerStore = defineStore('player', () => {
   })
   const currentIndex = ref(-1)
   const isPlaying = ref(false)
+  let playbackPaused = false
+  let switchRequest = 0
+  let outputMonitor
   const volume = ref(50)
   const currentTime = ref(0)
   const duration = ref(0)
@@ -217,13 +221,23 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const seekToLocalSeconds = (targetSec) => {
-    const target = Math.max(0, Number(targetSec) || 0)
+    if (!Number.isFinite(targetSec)) return
+    const target = Math.max(0, targetSec)
     suppressTrackEnded = true
     try {
       if (inQueueTimeline()) {
         const localIdx = currentIndex.value - hlsSliceBaseIndex
-        const segStart = hlsSegmentStarts[localIdx] ?? 0
-        audio.value.currentTime = segStart + target
+        const segStart = hlsSegmentStarts[localIdx]
+        const length = hlsSegmentDurations[localIdx]
+        if (!Number.isFinite(segStart) || !length) return
+        // Stay inside this track even at the right edge of the slider.
+        const offset = Math.min(target, Math.max(0, length - 0.3))
+        if (continuousQueueMode && !isTimelinePositionBuffered(segStart + offset)) {
+          return switchToDirectTrack(offset)
+        }
+        // A later buffered seek supersedes a pending unbuffered seek.
+        if (!isShuffle.value && repeatMode.value !== 'one') switchRequest++
+        audio.value.currentTime = segStart + offset
         syncHlsPlaybackTimes()
       } else {
         const cap = Number.isFinite(audio.value.duration) && audio.value.duration > 0
@@ -233,6 +247,7 @@ export const usePlayerStore = defineStore('player', () => {
         currentTime.value = cap
       }
       syncUserVolumeToAudio()
+      syncMediaSessionPosition(true)
     } finally {
       suppressTrackEnded = false
     }
@@ -294,7 +309,7 @@ export const usePlayerStore = defineStore('player', () => {
     playbackRate.value = normalizePlaybackRate(rate)
     persistPlaybackRate(playbackRate.value)
     syncPlaybackRateToAudio()
-    syncMediaSessionPosition()
+    syncMediaSessionPosition(true)
   }
 
   const nudgePlaybackRate = (delta) => {
@@ -341,22 +356,17 @@ export const usePlayerStore = defineStore('player', () => {
 
   const progress = computed({
     get: () => [(duration.value === 0 ? 0 : (currentTime.value / duration.value) * 100)],
-    set: (val) => {
-      const time = (val[0] / 100) * duration.value
-      if (inQueueTimeline()) {
-        const localIdx = currentIndex.value - hlsSliceBaseIndex
-        const segStart = hlsSegmentStarts[localIdx] ?? 0
-        audio.value.currentTime = segStart + time
-        syncHlsPlaybackTimes()
-        return
-      }
-      audio.value.currentTime = time
+    set: ([percent]) => {
+      if (duration.value > 0) seekToLocalSeconds((percent / 100) * duration.value)
     },
   })
 
   const trackDurationFromQueue = (track) => {
-    const d = Number(track?.duration ?? track?.duration_sec)
-    return Number.isFinite(d) && d > 0 ? d : 0
+    for (const value of [track?.duration_sec, track?.duration]) {
+      const seconds = Number(value)
+      if (Number.isFinite(seconds) && seconds > 0) return seconds
+    }
+    return 0
   }
 
   /**
@@ -402,7 +412,8 @@ export const usePlayerStore = defineStore('player', () => {
     const pos = hlsLocalPlaybackPosition()
     if (!pos) return
     currentTime.value = pos.localCt
-    if (pos.segDur > 0) duration.value = pos.segDur
+    duration.value = pos.segDur
+    syncMediaSessionPosition()
   }
 
   const toggleExpand = () => {
@@ -503,6 +514,7 @@ export const usePlayerStore = defineStore('player', () => {
     })
 
   const destroyQueueTimeline = () => {
+    switchRequest++
     hlsQueueMode = false
     continuousQueueMode = false
     lastHlsTrackIndex = -1
@@ -535,29 +547,31 @@ export const usePlayerStore = defineStore('player', () => {
 
   /**
    * Build a continuous/HLS slice plan without mutating the active timeline.
-   * @returns {{ idx: number, slice: any[], ids: string[], segmentStarts: number[], segmentDurations: number[] } | null}
+   * @returns {{ idx: number, ids: string[], segmentStarts: number[], segmentDurations: number[] } | null}
    */
   const buildQueueSlicePlan = (fromIndex, maxTracks = 48) => {
     if (!queue.value.length) return null
     const idx = Math.max(0, Math.min(fromIndex, queue.value.length - 1))
     const limit = Math.max(1, Math.min(48, Number(maxTracks) || 48))
     const slice = queue.value.slice(idx, idx + limit)
+    // A missing duration shifts every later boundary. End the slice before
+    // that track, or play it alone and read its actual media duration.
+    const unknown = slice.findIndex(track => !trackDurationFromQueue(track))
+    if (unknown >= 0) slice.length = Math.max(1, unknown)
     const ids = slice.map((tr) => (tr?.id != null ? String(tr.id) : '')).filter(Boolean)
     if (!ids.length) return null
-    const segmentDurations = slice.map((tr) => {
-      const d = Number(tr?.duration_sec ?? tr?.duration)
-      return Number.isFinite(d) && d > 0 ? d : 1
-    })
+    const segmentDurations = slice.map(trackDurationFromQueue)
     const segmentStarts = []
     let segmentAcc = 0
     for (const d of segmentDurations) {
       segmentStarts.push(segmentAcc)
       segmentAcc += d
     }
-    return { idx, slice, ids, segmentStarts, segmentDurations }
+    return { idx, ids, segmentStarts, segmentDurations }
   }
 
   const applyQueueSlicePlanToTimeline = (plan) => {
+    reportedIndex = -1
     hlsSliceBaseIndex = plan.idx
     hlsSegmentDurations = plan.segmentDurations
     hlsSegmentStarts = plan.segmentStarts
@@ -569,10 +583,10 @@ export const usePlayerStore = defineStore('player', () => {
       hlsSliceBaseIndex = 0
       hlsSegmentDurations = []
       hlsSegmentStarts = []
-      return { idx: 0, slice: [], ids: [] }
+      return { idx: 0, segmentDurations: [], ids: [] }
     }
     applyQueueSlicePlanToTimeline(plan)
-    return { idx: plan.idx, slice: plan.slice, ids: plan.ids }
+    return plan
   }
 
   const continuousSliceRemainingSec = () => {
@@ -732,12 +746,7 @@ export const usePlayerStore = defineStore('player', () => {
     syncHlsPlaybackTimes()
     syncUserVolumeToAudio()
     syncPlaybackRateToAudio()
-    // Keep MediaSession metadata stable while hidden; reinforce playing only.
-    if (isPlaybackBackgrounded()) {
-      reinforcePlayingMediaSession()
-    } else {
-      syncMediaSession()
-    }
+    syncMediaSession()
     isPlaying.value = true
     if (typeof navigator !== 'undefined' && navigator.mediaSession) {
       navigator.mediaSession.playbackState = 'playing'
@@ -804,19 +813,6 @@ export const usePlayerStore = defineStore('player', () => {
     return true
   }
 
-  const reinforcePlayingMediaSession = () => {
-    if (!audio.value || audio.value.paused) return
-    isPlaying.value = true
-    setMediaSessionPlaybackState('playing')
-    // Screen-off track boundaries: reclaim audio focus without swapping metadata/artwork.
-    try {
-      const p = audio.value.play()
-      if (p?.catch) p.catch(() => {})
-    } catch {
-      /* ignore */
-    }
-  }
-
   const handleHlsTrackIndex = (index) => {
     if (!Number.isFinite(index) || index === lastHlsTrackIndex) return
     flushPlaySessionToServer()
@@ -828,17 +824,8 @@ export const usePlayerStore = defineStore('player', () => {
       playSessionPeakSec.value = 0
       clearLoopRegion()
       syncHlsPlaybackTimes()
-      // 곡 경계에서 MediaSession metadata/artwork를 바꾸면 Android가 출력을 끊고
-      // currentTime만 남는 무음 상태가 된다. 백그라운드에서는 playing만 유지한다.
-      if (isPlaybackBackgrounded()) {
-        reinforcePlayingMediaSession()
-        return
-      }
-      if (!audio.value.paused) isPlaying.value = true
+      // A logical boundary inside a joined stream needs no new play() call.
       syncMediaSession()
-      if (typeof navigator !== 'undefined' && navigator.mediaSession && !audio.value.paused) {
-        navigator.mediaSession.playbackState = 'playing'
-      }
     }
   }
 
@@ -852,7 +839,7 @@ export const usePlayerStore = defineStore('player', () => {
       queueHlsPlayer = new QueueHlsPlayer(audio.value, {
         onTrackIndex: handleHlsTrackIndex,
         onFatalError: () => {
-          void fallbackFromHls()
+          if (!playbackPaused) void fallbackFromHls()
         },
       })
     }
@@ -922,7 +909,7 @@ export const usePlayerStore = defineStore('player', () => {
 
   const startHlsPlayback = async (fromIndex = currentIndex.value) => {
     const gen = playbackGeneration
-    const { idx, ids, slice } = prepareQueueSliceTimeline(fromIndex)
+    const { idx, ids, segmentDurations } = prepareQueueSliceTimeline(fromIndex)
     currentIndex.value = idx
     if (ids.length < 2) {
       destroyQueueTimeline()
@@ -933,10 +920,6 @@ export const usePlayerStore = defineStore('player', () => {
     await auth.prefetchStreamSignatures(ids)
     if (gen !== playbackGeneration) return
     const playlistUrl = composePlaylistApiUrl(ids)
-    const segmentDurations = slice.map((tr) => {
-      const d = Number(tr?.duration_sec ?? tr?.duration)
-      return Number.isFinite(d) && d > 0 ? d : 1
-    })
 
     continuousQueueMode = false
     const hls = ensureQueueHlsPlayer()
@@ -1032,13 +1015,14 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const playWhenReady = async (el = audio.value) => {
+    const gen = playbackGeneration
     if (!el?.src && !inQueueTimeline()) return
     if (el.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
       await el.play()
       return
     }
     await new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => resolve(), 12_000)
+      const timeout = setTimeout(() => onReady(), 12_000)
       const onReady = () => {
         clearTimeout(timeout)
         cleanup()
@@ -1056,10 +1040,13 @@ export const usePlayerStore = defineStore('player', () => {
       el.addEventListener('canplay', onReady, { once: true })
       el.addEventListener('error', onError, { once: true })
     })
+    if (gen !== playbackGeneration || el !== audio.value || playbackPaused) return
     await el.play()
   }
 
   const markPlaybackIntent = () => {
+    if (playbackPaused) outputMonitor?.reset()
+    playbackPaused = false
     playRetryActive = true
   }
 
@@ -1071,7 +1058,16 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  const stopPlaybackIntent = () => {
+    playbackGeneration++
+    playbackPaused = true
+    clearPlaybackIntent()
+    isPlaying.value = false
+    setMediaSessionPlaybackState('paused')
+  }
+
   const onPlayRejected = () => {
+    if (!playRetryActive || playbackPaused) return
     isPlaying.value = false
     if (typeof navigator !== 'undefined' && navigator.mediaSession) {
       navigator.mediaSession.playbackState = 'paused'
@@ -1102,27 +1098,17 @@ export const usePlayerStore = defineStore('player', () => {
     playRetryTimer = setTimeout(tick, 250)
   }
 
-  const syncMediaSessionPosition = () => {
-    // Background metadata/position jumps at track boundaries mute Android output
-    // while currentTime keeps advancing ("silent progress").
-    if (isPlaybackBackgrounded() && inQueueTimeline()) return
-
-    // Continuous pipe: report the joined timeline so position never resets at boundaries.
-    if (continuousQueueMode && hlsSegmentStarts.length) {
-      const total = hlsSegmentDurations.reduce((a, d) => a + (Number(d) > 0 ? Number(d) : 0), 0)
-      setMediaSessionPositionState({
-        duration: total,
-        position: audio.value.currentTime,
-        playbackRate: playbackRate.value,
-      })
-      return
-    }
-
-    const dur = inQueueTimeline() ? duration.value : audio.value.duration
-    const pos = inQueueTimeline() ? currentTime.value : audio.value.currentTime
+  let reportedIndex = -1
+  const syncMediaSessionPosition = (force = false) => {
+    // Let the system clock advance between hidden track boundaries.
+    const joined = inQueueTimeline()
+    if (joined && !force && isPlaybackBackgrounded() && reportedIndex === currentIndex.value) return
+    const durationSec = joined ? duration.value : audio.value.duration
+    if (!Number.isFinite(durationSec) || durationSec <= 0) return
+    reportedIndex = joined ? currentIndex.value : -1
     setMediaSessionPositionState({
-      duration: dur,
-      position: pos,
+      duration: durationSec,
+      position: joined ? currentTime.value : audio.value.currentTime,
       playbackRate: playbackRate.value,
     })
   }
@@ -1277,7 +1263,7 @@ export const usePlayerStore = defineStore('player', () => {
    * ended 이후에야 src를 바꾸면 화면 꺼짐 상태에서 JS가 멈춰 다음 곡이 안 나온다.
    */
   const tryEarlyHandoff = () => {
-    if (isAndroidPlaybackUa()) return
+    if (isAndroidPlaybackUa() || audio.value.paused) return
     if (inQueueTimeline() || earlyHandoffDone || suppressTrackEnded) return
     if (!hasNextTrackAutoplay()) return
     const dur = audio.value.duration
@@ -1377,6 +1363,8 @@ export const usePlayerStore = defineStore('player', () => {
   const recoverPlaybackAfterWake = () => {
     if (!currentTrack.value?.id) return
     const el = audio.value
+    // A paused element near the end can still be a deliberate pause.
+    if (playbackPaused || (el.paused && !el.ended && !playRetryActive)) return
     syncUserVolumeToAudio()
 
     if (hlsQueueMode && queueHlsPlayer) {
@@ -1389,25 +1377,20 @@ export const usePlayerStore = defineStore('player', () => {
       const sliceRem = continuousSliceRemainingSec()
       if (
         pendingContinuousSlice &&
-        (el.ended || (sliceRem != null && sliceRem <= 0.75) || (el.paused && sliceRem != null && sliceRem <= 1.5))
+        (el.ended || (!el.paused && sliceRem != null && sliceRem <= 0.75))
       ) {
         flushPlaySessionToServer()
         if (commitPendingContinuousSliceSync()) return
       }
     }
 
-    const dur = el.duration
-    const ct = el.currentTime
-    const nearEnd =
-      Number.isFinite(dur) &&
-      dur > 0 &&
-      Number.isFinite(ct) &&
-      (el.ended || dur - ct <= 0.75)
-
-    if (!inQueueTimeline() && el.paused && nearEnd && hasNextTrackAutoplay()) {
+    if (!inQueueTimeline() && el.ended && hasNextTrackAutoplay()) {
       advanceToNextTrackSync()
       return
     }
+
+    // Let the ended handler decide whether to repeat, advance or stop.
+    if (el.ended) return
 
     // paused가 아니어도 Android는 오디오 포커스만 뺏는 경우가 있다.
     // 진행 바는 움직이는데 소리만 없는 상태가 그 증상 → play()로 출력을 다시 잡는다.
@@ -1420,14 +1403,18 @@ export const usePlayerStore = defineStore('player', () => {
     if (typeof navigator !== 'undefined' && navigator.mediaSession) {
       navigator.mediaSession.playbackState = 'playing'
     }
+    const gen = playbackGeneration
     void playWhenReady(el)
       .then(() => {
+        if (gen !== playbackGeneration) return
         if (!el.paused) {
           isPlaying.value = true
           clearPlaybackIntent()
         }
       })
-      .catch(() => onPlayRejected())
+      .catch(() => {
+        if (gen === playbackGeneration) onPlayRejected()
+      })
   }
 
   const advanceToNextTrackAsync = async () => {
@@ -1448,21 +1435,35 @@ export const usePlayerStore = defineStore('player', () => {
 
   let mediaSessionHandlersBound = false
 
+  let lastMetadata
+  const foreground = ref(!isPlaybackBackgrounded())
+  const artworkUrl = computed(() => {
+    const id = currentTrack.value?.id
+    return foreground.value && id && auth.token ? auth.coverSrc('track', id) : ''
+  })
+
   const syncMediaSession = () => {
     const tr = currentTrack.value
     if (!tr?.id) {
+      lastMetadata = null
       clearMediaSession()
       return
     }
-
-    const allowArtwork = !isPlaybackBackgrounded()
-    applyMediaSessionMetadata({
+    const info = {
       title: tr.title || t('player.unknownTrack'),
       artist: tr.artist || t('common.unknownArtist'),
-      album: tr.album || undefined,
-      artworkUrl: allowArtwork && auth.token ? auth.coverSrc('track', tr.id) : '',
-      playing: isPlaying.value || !audio.value?.paused,
-    })
+      album: tr.album || '',
+    }
+    const hidden = isPlaybackBackgrounded()
+    const cover = hidden ? '' : artworkUrl.value
+    // Keep the existing cover when locking. On a hidden track change send
+    // text only, then restore the current cover once the page is visible.
+    if (lastMetadata?.id === tr.id && lastMetadata.title === info.title &&
+        lastMetadata.artist === info.artist && lastMetadata.album === info.album &&
+        (hidden || lastMetadata.cover === cover)) return
+    if (applyMediaSessionMetadata({ ...info, artworkUrl: cover })) {
+      lastMetadata = { id: tr.id, ...info, cover }
+    }
   }
 
   const bindMediaSessionHandlers = () => {
@@ -1477,8 +1478,10 @@ export const usePlayerStore = defineStore('player', () => {
       prev: () => {
         void prev()
       },
+      seek: seekToLocalSeconds,
       next: () => {
-        advanceToNextTrackSync()
+        if (inQueueTimeline()) void next()
+        else advanceToNextTrackSync()
       },
       stop: () => {
         pause()
@@ -1492,18 +1495,9 @@ export const usePlayerStore = defineStore('player', () => {
       currentTrack.value?.title,
       currentTrack.value?.artist,
       currentTrack.value?.album,
-      currentTrack.value?.volume_pct,
-      isPlaying.value,
-      volume.value,
+      artworkUrl.value,
     ],
-    () => {
-      // Avoid metadata churn while backgrounded; track-boundary handler already reinforces playing.
-      if (isPlaybackBackgrounded() && inQueueTimeline()) {
-        reinforcePlayingMediaSession()
-        return
-      }
-      syncMediaSession()
-    },
+    syncMediaSession,
   )
 
   watch(
@@ -1513,6 +1507,16 @@ export const usePlayerStore = defineStore('player', () => {
     },
   )
 
+  onScopeDispose(() => outputMonitor?.dispose())
+
+  const checkOutputOnWake = async () => {
+    if (outputMonitor && !(await outputMonitor.check('wake'))) return
+    if (continuousQueueMode) syncContinuousTrackFromTime()
+    else if (hlsQueueMode) syncHlsPlaybackTimes()
+    syncMediaSession()
+    recoverPlaybackAfterWake()
+  }
+
   const initAudio = () => {
     if (audioListenersBound) return
     audioListenersBound = true
@@ -1520,6 +1524,14 @@ export const usePlayerStore = defineStore('player', () => {
     syncPlaybackRateToAudio()
     bindMediaSessionHandlers()
     syncMediaSession()
+
+    if (isMobilePlaybackUa()) {
+      outputMonitor = createAudioOutputMonitor(navigator.mediaDevices, () => audio.value, () => {
+        if (!playbackPaused && (!audio.value.paused || isPlaying.value || playRetryActive)) {
+          pause()
+        }
+      })
+    }
 
     const isActiveEl = (el) => el === audio.value
 
@@ -1531,11 +1543,11 @@ export const usePlayerStore = defineStore('player', () => {
         syncHlsPlaybackTimes()
       } else {
         currentTime.value = audio.value.currentTime
+        syncMediaSessionPosition()
       }
       applyLoopRegionIfNeeded()
       bumpPlaySessionPeak()
       applyEndFadeIfForeground()
-      syncMediaSessionPosition()
       const dur = audio.value.duration
       const ct = audio.value.currentTime
       if (
@@ -1547,6 +1559,7 @@ export const usePlayerStore = defineStore('player', () => {
       ) {
         preloadUpcomingTrack()
       }
+      if (playbackPaused || audio.value.paused) return
       tryEarlyHandoff()
       if (continuousQueueMode) {
         prepareNextContinuousSliceIfNeeded()
@@ -1565,19 +1578,24 @@ export const usePlayerStore = defineStore('player', () => {
       if (inQueueTimeline()) {
         syncHlsPlaybackTimes()
       } else {
-        duration.value = audio.value.duration
+        const d = audio.value.duration
+        duration.value = Number.isFinite(d) && d > 0 ? d : trackDurationFromQueue(currentTrack.value)
+        syncMediaSessionPosition()
       }
       bumpPlaySessionPeak()
     }
     const onEnded = (e) => {
       if (!isActiveEl(e.target)) return
-      if (suppressTrackEnded) return
+      if (suppressTrackEnded || playbackPaused || !e.target.ended) return
       if (inQueueTimeline()) {
         flushPlaySessionToServer()
         // Continuous: prefer sync handoff with a URL prepared during the last track.
         if (continuousQueueMode && tryCommitContinuousSliceHandoff('ended')) {
           return
         }
+        // Hidden tabs can skip the last timeupdate events, including preparation.
+        // Resolve the next index from the actual playhead instead of a stale title.
+        if (continuousQueueMode && e.target.currentTime > 0) syncContinuousTrackFromTime()
         // Slice ended but queue continues — open the next continuous/HLS window.
         const ni = resolveNextIndex()
         if (ni != null && (ni !== currentIndex.value || repeatMode.value === 'all')) {
@@ -1605,20 +1623,19 @@ export const usePlayerStore = defineStore('player', () => {
       advanceToNextTrackSync()
     }
     const onPlay = (e) => {
-      if (!isActiveEl(e.target)) return
+      if (!isActiveEl(e.target) || e.target.paused) return
+      void outputMonitor?.check('play')
+      playbackPaused = false
       isPlaying.value = true
+      setMediaSessionPlaybackState('playing')
       if (!suppressPlayStateEvents) clearPlaybackIntent()
     }
     const onPause = (e) => {
       if (!isActiveEl(e.target)) return
-      if (suppressPlayStateEvents) return
-      isPlaying.value = false
+      // Natural completion fires pause before ended. Ignore stale events after a new play.
+      if (suppressPlayStateEvents || !e.target.paused || e.target.ended) return
+      stopPlaybackIntent()
       syncUserVolumeToAudio()
-    }
-
-    const onWaiting = (e) => {
-      if (!isActiveEl(e.target)) return
-      if (inQueueTimeline() || playRetryActive) markPlaybackIntent()
     }
 
     const bindEl = (el) => {
@@ -1628,14 +1645,14 @@ export const usePlayerStore = defineStore('player', () => {
       el.addEventListener('ended', onEnded)
       el.addEventListener('play', onPlay)
       el.addEventListener('pause', onPause)
-      el.addEventListener('waiting', onWaiting)
     }
     bindEl(audio.value)
     bindEl(standbyAudio)
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState !== 'visible') {
+        foreground.value = !isPlaybackBackgrounded()
+        if (!foreground.value) {
           // 페이드로 낮아진 볼륨·MediaSession paused가 백그라운드에서 출력을 죽이지 않게
           syncUserVolumeToAudio()
           if (
@@ -1648,12 +1665,12 @@ export const usePlayerStore = defineStore('player', () => {
           }
           return
         }
-        recoverPlaybackAfterWake()
+        void checkOutputOnWake()
       })
     }
     if (typeof window !== 'undefined') {
-      window.addEventListener('pageshow', () => recoverPlaybackAfterWake())
-      window.addEventListener('focus', () => recoverPlaybackAfterWake())
+      window.addEventListener('pageshow', checkOutputOnWake)
+      window.addEventListener('focus', checkOutputOnWake)
     }
   }
 
@@ -1686,10 +1703,13 @@ export const usePlayerStore = defineStore('player', () => {
   const play = async () => {
     if (!audio.value.src && !inQueueTimeline()) return
     markPlaybackIntent()
+    const gen = playbackGeneration
     try {
       await playWhenReady(audio.value)
+      if (gen !== playbackGeneration) return
       if (audio.value.paused) schedulePlayRetry()
     } catch (e) {
+      if (gen !== playbackGeneration) return
       if (e?.name !== 'AbortError') {
         console.error('재생 시작 실패:', e)
         onPlayRejected()
@@ -1727,7 +1747,7 @@ export const usePlayerStore = defineStore('player', () => {
     await startPlaybackDirect({ allowStandbyPreload: !isAndroidPlaybackUa() })
   }
   const pause = () => {
-    clearPlaybackIntent()
+    stopPlaybackIntent()
     audio.value.pause()
   }
   const togglePlay = async () => {
@@ -1815,6 +1835,7 @@ export const usePlayerStore = defineStore('player', () => {
     playbackGeneration++
     flushPlaySessionToServer()
     resetPlaybackBuffers()
+    if (inQueueTimeline()) destroyQueueTimeline()
     if (typeof opts.isShuffle === 'boolean') isShuffle.value = opts.isShuffle
     queue.value = [...newQueue]
     currentIndex.value = startIndex
@@ -1831,8 +1852,12 @@ export const usePlayerStore = defineStore('player', () => {
    * (progress setter는 %를 쓰기 때문에 duration이 0이면 무의미해진다)
    */
   const seekToSeconds = async (positionSec) => {
-    const target = Math.max(0, Number(positionSec) || 0)
-    if (!target) return
+    const target = Number(positionSec)
+    if (!Number.isFinite(target)) return
+    if (inQueueTimeline()) {
+      return seekToLocalSeconds(target)
+    }
+    const gen = playbackGeneration
 
     const el = audio.value
     const ready = () => Number.isFinite(el.duration) && el.duration > 0
@@ -1846,22 +1871,14 @@ export const usePlayerStore = defineStore('player', () => {
         setTimeout(done, 3000)
       })
     }
-    if (!ready()) return
-
-    if (inQueueTimeline()) {
-      const localIdx = currentIndex.value - hlsSliceBaseIndex
-      const segStart = hlsSegmentStarts[localIdx] ?? 0
-      el.currentTime = segStart + target
-      syncHlsPlaybackTimes()
-      return
-    }
-    el.currentTime = Math.min(target, el.duration)
-    currentTime.value = el.currentTime
+    if (gen === playbackGeneration && ready()) seekToLocalSeconds(target)
   }
 
   const playAlbum = async (albumTracks, startTrackId = null, shuffle = false) => {
+    playbackGeneration++
     flushPlaySessionToServer()
     resetPlaybackBuffers()
+    if (inQueueTimeline()) destroyQueueTimeline()
     let newQueue = [...albumTracks]
     if (shuffle) {
       for (let i = newQueue.length - 1; i > 0; i--) {
@@ -1992,8 +2009,39 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  // Keep the joined timeline until the replacement URL is ready. A slow
+  // signature request must never replace a newer queue or resume a paused track.
+  const switchToDirectTrack = async (offset) => {
+    const request = ++switchRequest
+    const track = currentTrack.value
+    const source = audio.value.src
+    if (!track?.id) return
+    const url = await buildStreamUrl(track.id).catch(() => null)
+    if (request !== switchRequest || !inQueueTimeline() || currentTrack.value !== track ||
+        source !== audio.value.src) return
+    if (!url) {
+      console.warn('Could not switch to individual track')
+      return
+    }
+    const position = offset ?? hlsLocalPlaybackPosition()?.localCt ?? 0
+    const resume = !playbackPaused && (!audio.value.paused || playRetryActive)
+    const peak = playSessionPeakSec.value
+    playbackGeneration++
+    applyStreamUrlToMainAudio(track, url)
+    playSessionPeakSec.value = peak
+    // Before metadata loads, currentTime sets the initial playback position.
+    audio.value.currentTime = position
+    currentTime.value = position
+    duration.value = trackDurationFromQueue(track)
+    setMediaSessionPositionState({ duration: duration.value, position, playbackRate: playbackRate.value })
+    if (resume) await play()
+  }
+
   watch([isShuffle, repeatMode], () => {
-    if (inQueueTimeline()) destroyQueueTimeline()
+    if (!inQueueTimeline()) return
+    clearPendingContinuousSlice({ clearStandby: true })
+    if (isShuffle.value || repeatMode.value === 'one') void switchToDirectTrack()
+    else switchRequest++
   }, { flush: 'sync' })
 
   watch(

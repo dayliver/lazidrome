@@ -4,7 +4,7 @@
 
 export function setMediaSessionPlaybackState(state) {
   if (typeof navigator === 'undefined' || !navigator.mediaSession) return
-  navigator.mediaSession.playbackState = state
+  if (navigator.mediaSession.playbackState !== state) navigator.mediaSession.playbackState = state
 }
 
 export function clearMediaSession() {
@@ -19,24 +19,28 @@ export function clearMediaSession() {
  *   artist: string,
  *   album?: string,
  *   artworkUrl?: string,
- *   playing: boolean,
  * }} opts
  */
-export function applyMediaSessionMetadata(opts) {
-  if (typeof navigator === 'undefined' || !navigator.mediaSession) return
-  const { title, artist, album, artworkUrl, playing } = opts
-  const artwork = artworkUrl ? [{ src: artworkUrl, sizes: '512x512', type: 'image/jpeg' }] : []
+export function applyMediaSessionMetadata({ title, artist, album, artworkUrl }) {
+  if (typeof navigator === 'undefined' || !navigator.mediaSession || typeof MediaMetadata === 'undefined') return
+  const session = navigator.mediaSession
+  const info = { title, artist, album: album || '' }
   try {
-    navigator.mediaSession.metadata = new MediaMetadata({
-      title,
-      artist,
-      ...(album ? { album } : {}),
-      ...(artwork.length ? { artwork } : {}),
+    session.metadata = new MediaMetadata({
+      ...info,
+      ...(artworkUrl ? { artwork: [{ src: artworkUrl, sizes: '512x512', type: 'image/jpeg' }] } : {}),
     })
+    return true
   } catch {
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist })
+    // A rejected artwork URL must not interrupt playback or a queue handoff.
+    if (!artworkUrl) return false
+    try {
+      session.metadata = new MediaMetadata(info)
+      return true
+    } catch {
+      return false
+    }
   }
-  navigator.mediaSession.playbackState = playing ? 'playing' : 'paused'
 }
 
 /**
@@ -46,6 +50,7 @@ export function applyMediaSessionMetadata(opts) {
  *   prev: () => void,
  *   next: () => void,
  *   stop: () => void,
+ *   seek: (seconds: number) => void,
  * }} handlers
  * @returns {boolean} true if newly bound
  */
@@ -59,6 +64,11 @@ export function bindMediaSessionActionHandlers(handlers) {
     navigator.mediaSession.setActionHandler('stop', handlers.stop)
   } catch {
     /* optional handlers */
+  }
+  try {
+    navigator.mediaSession.setActionHandler('seekto', ({ seekTime }) => handlers.seek(seekTime))
+  } catch {
+    /* seekto is optional */
   }
   return true
 }

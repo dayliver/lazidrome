@@ -20,7 +20,7 @@ Lazidrome은 기본적으로 HTML `<audio>` + 곡마다 `/api/stream/:id` URL �
 | 곡/세그먼트 경계 | 논리 트랙이 바뀌어도 **네이티브 디코더가 멈추지 않음** — JS는 UI·메타만 갱신 | continuous/HLS 슬라이스 **안**에서는 OK. 슬라이스 끝·폴백 시 `ended` → 새 URL → `play()` 필요 |
 | 백그라운드 JS | 오디오가 **재생 중**이면 Chrome이 탭을 덜 죽임. MSE append/네트워크가 이어짐 | 미디어가 한 번 멈추면 JS throttling → `ended` 핸들러의 async/`play()` 실패 |
 | Autoplay 토큰 | `ended` 후 새 `play()`를 거의 안 탐 (버퍼가 이미 이어짐) | per-track / 슬라이스 재시작은 **새 `play()`** → 비가시 상태에서 거부·무시되기 쉬움 |
-| MediaSession | 메타데이터는 바꾸되 **세션/포커스를 끊지 않음** | 백그라운드 artwork/metadata 갱신이 무음 진행을 유발해, 이미 갱신을 억제 중 |
+| MediaSession | 메타데이터는 바꾸되 **세션/포커스를 끊지 않음** | 화면이 꺼지면 곡별 제목·가수·앨범과 재생 위치를 갱신하고 커버 요청은 화면 복귀까지 보류 |
 | 네이티브 앱 | Foreground service + ExoPlayer (웹과 별개) | Capacitor 셸만 — 아직 WebView `<audio>` |
 
 ### 왜 “앱만 비활성”이어도 다음 곡이 끊기는가
@@ -37,7 +37,7 @@ Android Chrome/WebView는 `visibilityState === 'hidden'`이면:
 
 1. **한 세션을 끊지 않기** — continuous 슬라이스를 길게 / 끝나기 전에 다음 파이프를 붙이거나, fMP4+MSE `sequence`로 다음 곡을 **같은 SourceBuffer에 미리 append** (YouTube·raikiri 등 동일 패턴).
 2. **슬라이스/`ended`에서 async 재시작 금지** — 비가시일 때 `void startContinuousPlayback()`은 실패 지점. 다음 창을 포그라운드에서 미리 열고 핸드오프하거나, 네이티브로 넘긴다.
-3. **MediaSession은 playing 유지** — 경계에서 artwork/position 점프 금지 (이미 일부 적용).
+3. **MediaSession 정보와 재생 상태 분리** — 같은 스트림 안에서 곡명이 바뀌어도 다시 재생하거나 오디오 포커스를 요청하지 않는다.
 4. **웹만으로는 YouTube 앱 수준 보장 불가** — Capacitor **ExoPlayer + foreground service**가 최종 보장.
 
 ### Phase A — continuous 슬라이스 선행 핸드오프 (적용됨)
@@ -50,6 +50,17 @@ Android Chrome/WebView는 `visibilityState === 'hidden'`이면:
 | Warm | **direct만** standby `load()` (continuous GET은 ffmpeg 슬롯을 쓰므로 URL만 보관) |
 | Commit | `ended` / 비가시+잔여≤2.5s / 잔여≤0.4s 백업에서 **await 없이** `audio.src` 교체 + `play()` |
 | Wake | `visibility` 복귀 시 슬라이스가 끝났거나 거의 끝났으면 pending commit 재시도 |
+
+### 잠금화면 동기화 검증
+
+`frontend`에서 `node --test test/*.test.mjs`를 실행한다. 모의 오디오 테스트는 25곡의 재생 위치를 순서대로 이동해 12→13곡, 24→25곡 전환을 확인한다. 마지막 시간 갱신이 생략된 경우와 HLS 곡 전환도 확인한다.
+
+Android PWA 실기기에서는 다음 항목을 별도로 확인한다.
+
+1. 셔플과 한 곡 반복을 끄고 25곡 이상을 재생한다. 화면을 잠그고 1시간 이상 재생하면서 브라우저 버전과 출력 장치를 기록한다.
+2. 곡 전환 전후에 실제 소리, 잠금화면 제목·가수, 개별 곡의 경과 시간과 길이를 대조한다. 특히 12→13곡 전환에서 무음이나 정지가 발생하는지 확인한다.
+3. 잠금 중 곡이 바뀌면 커버가 비어 있을 수 있다. 화면 복귀 후 현재 곡 커버가 표시되고 일시정지 상태가 유지되는지 확인한다.
+4. 블루투스를 끊고 다시 연결한다. 브라우저가 출력 장치 해제나 일시정지 신호를 전달한 경우 화면 복귀 후에도 재생이 멈춰 있어야 한다.
 
 다음: **Phase B** fMP4+MSE `sequence` append, **Phase C** native ExoPlayer + foreground service.
 
